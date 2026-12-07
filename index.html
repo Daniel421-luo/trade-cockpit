@@ -1258,7 +1258,8 @@
         const r = await fetch(url, {
           headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" },
         });
-        if (!r.ok) throw new Error("GH " + r.status);
+        if (r.status === 401) throw new Error("AUTH_401");
+        if (!r.ok) throw new Error("GH_" + r.status);
         const meta = await r.json();
         return { sha: meta.sha, data: JSON.parse(b64ToUtf8(meta.content)) };
       }
@@ -2110,16 +2111,30 @@
           }
           shellEl.hidden = false;
           lockEl.hidden = true;
-          document.getElementById("clock-pill").textContent = "拉取私有云仓...";
+          const cachedRaw = localStorage.getItem("tc_cached_state");
+          if (cachedRaw && !state) {
+            try {
+              state = JSON.parse(cachedRaw);
+              renderAll();
+            } catch (e) {}
+          }
+          document.getElementById("clock-pill").textContent = "同步私有云仓...";
           try {
             await cloudLoadFullState();
+            try {
+              localStorage.setItem("tc_cached_state", JSON.stringify(state));
+            } catch (e) {}
             renderAll();
             cloudFastRefreshOkx().then(() => renderAll());
           } catch (e) {
-            localStorage.removeItem("tc_gh_token");
-            shellEl.hidden = true;
-            lockEl.hidden = false;
-            document.getElementById("lock-err").hidden = false;
+            if (String(e && e.message).indexOf("AUTH_401") >= 0) {
+              localStorage.removeItem("tc_gh_token");
+              shellEl.hidden = true;
+              lockEl.hidden = false;
+              document.getElementById("lock-err").hidden = false;
+            } else {
+              document.getElementById("clock-pill").textContent = "离线缓存模式 (点刷新重试)";
+            }
           }
         }
 
