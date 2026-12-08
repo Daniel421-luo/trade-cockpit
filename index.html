@@ -410,14 +410,18 @@
   <div id="lock-screen" class="lock-wrap" hidden>
     <section class="panel stack">
       <h2>私有终端口令解锁</h2>
-      <p>在电脑端工作台点「复制手机解锁链接」后用手机打开，或粘贴 GitHub 访问口令。口令只保存在本机浏览器。</p>
-      <form id="unlock-form" class="stack">
+      <p>可直接粘贴「纯口令（gho_ 开头）」或整条「手机解锁链接」，自动识别提取。口令只保存在本机浏览器。</p>
+      <form id="unlock-form" class="stack" autocomplete="off">
         <div class="field">
-          <label for="gh-token-input">私有仓库访问口令</label>
-          <input type="password" id="gh-token-input" class="input" placeholder="粘贴口令" autocomplete="current-password">
+          <label for="gh-token-input">私有仓库访问口令或解锁链接</label>
+          <input type="password" id="gh-token-input" class="input" placeholder="粘贴 gho_ 口令或整条解锁链接" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         </div>
+        <label class="check-lbl" for="gh-token-show">
+          <input type="checkbox" id="gh-token-show">
+          <span>显示粘贴内容（核对是否被输入法改写）</span>
+        </label>
         <div id="lock-err" class="bad-txt" hidden>口令无效或无权访问私有数据仓</div>
-        <button type="submit" class="btn btn-primary">解锁</button>
+        <button type="submit" id="unlock-btn" class="btn btn-primary">验证并解锁</button>
       </form>
     </section>
   </div>
@@ -436,7 +440,8 @@
         <span id="pill-feed" class="pill">行情连接中</span>
         <button type="button" id="scheme-btn" class="btn">红涨绿跌</button>
         <button type="button" id="bark-btn" class="btn" hidden>Bark 推送开</button>
-        <button type="button" id="pair-btn" class="btn" hidden>复制手机解锁链接</button>
+        <button type="button" id="pair-tok-btn" class="btn" hidden>复制手机口令</button>
+        <button type="button" id="pair-btn" class="btn" hidden>复制解锁链接</button>
         <button type="button" id="lock-btn" class="btn" hidden>锁屏</button>
       </div>
     </header>
@@ -472,12 +477,41 @@
       var closingPosId = null;
       var ratchetConfirming = false;
 
-      if (localStorage.getItem("tc_cn_scheme") === "1") document.body.classList.add("cn-scheme");
-      if (location.hash && location.hash.indexOf("key=") >= 0) {
-        var hm = location.hash.match(/key=([^&]+)/);
-        if (hm && hm[1]) localStorage.setItem("tc_gh_token", decodeURIComponent(hm[1]).trim());
-        history.replaceState(null, "", location.pathname + location.search);
+      function extractToken(raw) {
+        if (!raw) return "";
+        var s = String(raw).replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+        try { if (s.indexOf("%") >= 0) s = decodeURIComponent(s); } catch (e) {}
+        var m = s.match(/(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})/i);
+        if (m && m[1]) {
+          var t = m[1];
+          if (/^github_pat_/i.test(t)) return "github_pat_" + t.slice(11);
+          return t.slice(0, 4).toLowerCase() + t.slice(4);
+        }
+        var km = s.match(/[?#&]key=([A-Za-z0-9_]{20,})/);
+        if (km && km[1]) return km[1];
+        if (/^[A-Za-z0-9_]{20,120}$/.test(s)) return s;
+        return "";
       }
+
+      if (localStorage.getItem("tc_cn_scheme") === "1") document.body.classList.add("cn-scheme");
+      (function () {
+        var urlTok = "";
+        if (location.hash && location.hash.indexOf("key=") >= 0) urlTok = extractToken(location.hash);
+        if (!urlTok && location.search && location.search.indexOf("key=") >= 0) urlTok = extractToken(location.search);
+        if (urlTok) localStorage.setItem("tc_gh_token", urlTok);
+        if ((location.hash && location.hash.indexOf("key=") >= 0) || (location.search && location.search.indexOf("key=") >= 0)) {
+          var sp = new URLSearchParams(location.search);
+          sp.delete("key");
+          var qs = sp.toString();
+          history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+        }
+        var savedRaw = localStorage.getItem("tc_gh_token");
+        if (savedRaw) {
+          var cleanTok = extractToken(savedRaw);
+          if (cleanTok) localStorage.setItem("tc_gh_token", cleanTok);
+          else localStorage.removeItem("tc_gh_token");
+        }
+      })();
 
       // ───────── 工具 ─────────
       function esc(s) {
@@ -574,7 +608,7 @@
             posture: "wait",
             summary: "电脑端服务启动后自动读取 SMH / QQQ 日线均线、52 周回撤与 VIX 计算当前市场档位",
             crisis_note: "",
-            stock_cap_pct: 20, max_stock_usd: 400, remaining_stock_usd: 400,
+            stock_cap_pct: 0, max_stock_usd: 0, remaining_stock_usd: 0,
             leaps_allowed: false, leaps_status: "锁定（仅第 4 档主升浪且有纯利润垫时开启）",
             perp_allowed: false, perp_status: "待同步沙盒状态",
             gauges: {}, events_48h: []
@@ -584,16 +618,16 @@
           chains: chains,
           storm: { active: false, reason: "", leaders: [] },
           positions: ((state && state.us_positions) || { open: [], closed: [] }),
-          perp_sandbox: { cap_u: 5000, equity_u: 3000, over_cap_u: 0, weekly_max_trades: 2, month_fee_u: 0, month_trades: 0, fee_limit_u: 50, fee_tripped: false, blocked_today: false, verdict: "待同步" },
+          perp_sandbox: { cap_u: 0, equity_u: 0, over_cap_u: 0, weekly_max_trades: 2, month_fee_u: 0, month_trades: 0, fee_limit_u: 50, fee_tripped: false, blocked_today: false, verdict: "待同步" },
           capital: {
-            us_broker: "美股主账户", us_cash_bond_usd: 2000, us_stock_pos_usd: 0, us_leaps_pos_usd: 0, us_total_usd: 2000,
-            us_stock_pct: 0, us_allowed_cap_pct: 20, perp_equity_u: 3000, perp_cap_u: 5000, perp_over_cap_u: 0,
-            total_net_usd: 5000, invested_principal_usd: 5000, locked_profit_floor_usd: 0, safety_floor_usd: 5000,
-            hard_stop_25_usd: 3750, active_profit_pool_usd: 0, unsettled_wave_profit_usd: 0,
+            us_broker: "美股主账户", us_cash_bond_usd: 0, us_stock_pos_usd: 0, us_leaps_pos_usd: 0, us_total_usd: 0,
+            us_stock_pct: 0, us_allowed_cap_pct: 0, perp_equity_u: 0, perp_cap_u: 0, perp_over_cap_u: 0,
+            total_net_usd: 0, invested_principal_usd: 0, locked_profit_floor_usd: 0, safety_floor_usd: 0,
+            hard_stop_25_usd: 0, active_profit_pool_usd: 0, unsettled_wave_profit_usd: 0,
             ratchet_ready: false, ratchet_can_settle: false, ratchet_lock_preview_usd: 0, ratchet_keep_preview_usd: 0,
             ratchet_status_text: "待加载账本", ratchet_history: []
           },
-          roadmap: { fx: 6.67, current_month_idx: 1, total_months: 51, current_deposit_usd: 2500, total_planned_principal_usd: 189500, total_planned_principal_wan: 126.4, current_net_wan: 3.33, anti_chase_law: "反追赶原则：任何时候绝不因进度快慢而放大杠杆或用本金买期权", milestones: [] }
+          roadmap: { fx: 0, current_month_idx: 0, total_months: 0, current_deposit_usd: 0, total_planned_principal_usd: 0, total_planned_principal_wan: 0, current_net_wan: 0, anti_chase_law: "反追赶原则：任何时候绝不因进度快慢而放大杠杆或用本金买期权", milestones: [] }
         };
       }
 
@@ -1497,23 +1531,31 @@
         for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
         return btoa(bin);
       }
-      function ghGet() {
-        var tok = localStorage.getItem("tc_gh_token") || "";
-        var ctrl = new AbortController();
-        var tm = setTimeout(function () { ctrl.abort(); }, 10000);
-        return fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/compact_private.json?ref=main", {
-          signal: ctrl.signal, cache: "no-store",
-          headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" }
-        }).then(function (r) {
-          clearTimeout(tm);
-          if (r.status === 401) throw new Error("AUTH_401");
-          if (!r.ok) throw new Error("GH_" + r.status);
-          return r.json();
-        }).then(function (meta) { return { sha: meta.sha, data: JSON.parse(b64ToUtf8(meta.content)) }; });
+      function ghGet(overrideTok) {
+        return new Promise(function (resolve, reject) {
+          var tok = extractToken(overrideTok != null ? overrideTok : (localStorage.getItem("tc_gh_token") || ""));
+          if (!tok) { reject(new Error("NO_TOKEN")); return; }
+          var ctrl = new AbortController();
+          var tm = setTimeout(function () { ctrl.abort(); }, 10000);
+          fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/compact_private.json?ref=main", {
+            signal: ctrl.signal, cache: "no-store",
+            headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" }
+          }).then(function (r) {
+            clearTimeout(tm);
+            if (r.status === 401) throw new Error("AUTH_401");
+            if (!r.ok) throw new Error("GH_" + r.status);
+            return r.json();
+          }).then(function (meta) {
+            resolve({ sha: meta.sha, data: JSON.parse(b64ToUtf8(meta.content)) });
+          }).catch(function (err) {
+            clearTimeout(tm);
+            reject(err);
+          });
+        });
       }
       function ghPut(mutator, msg) {
-        var tok = localStorage.getItem("tc_gh_token") || "";
-        return ghGet().then(function (cur) {
+        var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
+        return ghGet(tok).then(function (cur) {
           var ud = cur.data;
           mutator(ud);
           ud.updated_at = new Date().toISOString();
@@ -1579,59 +1621,118 @@
             syncBarkLabel();
           }).catch(function () {});
         });
+        var copyText = function (txt, btn, okLbl, origLbl) {
+          var done = function () { btn.textContent = okLbl; setTimeout(function () { btn.textContent = origLbl; }, 3000); };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(done).catch(function () { window.prompt("复制以下内容", txt); });
+          } else {
+            window.prompt("复制以下内容", txt);
+          }
+        };
+        $("pair-tok-btn").hidden = false;
+        $("pair-tok-btn").addEventListener("click", function () {
+          var btn = this;
+          fetch("/api/mobile_pair_url", { method: "POST" }).then(function (r) { return r.json(); }).then(function (r) {
+            if (r && r.token) copyText(r.token, btn, "口令已复制，去手机粘贴", "复制手机口令");
+          }).catch(function () {});
+        });
         $("pair-btn").hidden = false;
         $("pair-btn").addEventListener("click", function () {
           var btn = this;
           fetch("/api/mobile_pair_url", { method: "POST" }).then(function (r) { return r.json(); }).then(function (r) {
-            if (r && r.url) return navigator.clipboard.writeText(r.url).then(function () {
-              btn.textContent = "已复制，去手机粘贴打开";
-              setTimeout(function () { btn.textContent = "复制手机解锁链接"; }, 3500);
-            });
+            if (r && r.url) copyText(r.url, btn, "链接已复制，发手机点开", "复制解锁链接");
           }).catch(function () {});
         });
         var go = function () { syncBarkLabel(); boot(); startLoops(); };
         if (state) go();
         else fetch("/api/v4/state").then(function (r) { return r.json(); }).then(function (d) { state = d; go(); }).catch(function () {});
       } else {
-        var lockEl = $("lock-screen"), shellEl = $("app-shell");
+        var lockEl = $("lock-screen"), shellEl = $("app-shell"), errEl = $("lock-err"), unlockBtn = $("unlock-btn");
+        var showChk = $("gh-token-show"), tokInput = $("gh-token-input");
+        if (showChk && tokInput) {
+          showChk.addEventListener("change", function () {
+            tokInput.type = showChk.checked ? "text" : "password";
+          });
+        }
         $("lock-btn").hidden = false;
         $("lock-btn").addEventListener("click", function () {
           localStorage.removeItem("tc_gh_token");
           localStorage.removeItem("tc_v5_state");
           location.reload();
         });
+        var explainLockErr = function (e, tok) {
+          var msg = String((e && e.message) || e || "");
+          var hint = tok ? "（已提取口令 " + tok.slice(0, 4) + "..." + tok.slice(-3) + "，共" + tok.length + "位）" : "";
+          if (msg.indexOf("NO_TOKEN") >= 0) return "未识别到有效口令：请粘贴 gho_ / ghp_ 开头口令，或直接粘贴整条手机解锁链接";
+          if (msg.indexOf("AUTH_401") >= 0) return "GitHub 返回 401 口令失效" + hint + "：请在电脑端工作台点「复制手机口令」获取最新口令";
+          if (msg.indexOf("GH_403") >= 0 || msg.indexOf("GH_404") >= 0) return "GitHub 返回无私有数据仓权限（" + msg + "）" + hint;
+          return "手机网络连不上 api.github.com（请检查网络或开启代理/VPN 后重试）";
+        };
+        var showLock = function (errMsg) {
+          shellEl.hidden = true;
+          lockEl.hidden = false;
+          if (errMsg) {
+            errEl.textContent = errMsg;
+            errEl.hidden = false;
+          } else {
+            errEl.hidden = true;
+          }
+        };
         var started = false;
-        var unlock = function () {
-          if (!localStorage.getItem("tc_gh_token")) { shellEl.hidden = true; lockEl.hidden = false; return; }
+        var enterShell = function () {
           shellEl.hidden = false;
           lockEl.hidden = true;
-          try {
-            var c = JSON.parse(localStorage.getItem("tc_v5_state") || "null");
-            if (c && c.v === 5) state = c;
-          } catch (e) {}
+          errEl.hidden = true;
           if (!state) state = fromCloud({});
           boot();
           if (!started) { started = true; startLoops(); }
-          ghGet().then(function (res) {
+        };
+        var unlock = function () {
+          var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
+          if (!tok) { showLock(""); return; }
+          var hasCache = false;
+          try {
+            var c = JSON.parse(localStorage.getItem("tc_v5_state") || "null");
+            if (c && c.v === 5) { state = c; hasCache = true; }
+          } catch (e) {}
+          if (hasCache) enterShell();
+          ghGet(tok).then(function (res) {
             state = fromCloud(res.data);
             cacheState();
-            switchTab(activeTab);
+            enterShell();
           }).catch(function (e) {
-            if (String(e && e.message).indexOf("AUTH_401") >= 0) {
+            var msg = String((e && e.message) || "");
+            if (msg.indexOf("AUTH_401") >= 0 || msg.indexOf("GH_403") >= 0 || msg.indexOf("GH_404") >= 0 || msg.indexOf("NO_TOKEN") >= 0) {
               localStorage.removeItem("tc_gh_token");
-              shellEl.hidden = true;
-              lockEl.hidden = false;
-              $("lock-err").hidden = false;
+              showLock(explainLockErr(e, tok));
+            } else if (!hasCache) {
+              showLock(explainLockErr(e, tok));
             }
           });
         };
         $("unlock-form").addEventListener("submit", function (ev) {
           ev.preventDefault();
-          var val = $("gh-token-input").value.trim();
-          if (!val) return;
-          localStorage.setItem("tc_gh_token", val);
-          $("lock-err").hidden = true;
-          unlock();
+          var raw = tokInput.value || "";
+          var tok = extractToken(raw);
+          if (!tok) {
+            showLock(explainLockErr(new Error("NO_TOKEN"), ""));
+            return;
+          }
+          errEl.hidden = true;
+          unlockBtn.disabled = true;
+          unlockBtn.textContent = "正在验证...";
+          ghGet(tok).then(function (res) {
+            unlockBtn.disabled = false;
+            unlockBtn.textContent = "验证并解锁";
+            localStorage.setItem("tc_gh_token", tok);
+            state = fromCloud(res.data);
+            cacheState();
+            enterShell();
+          }).catch(function (e) {
+            unlockBtn.disabled = false;
+            unlockBtn.textContent = "验证并解锁";
+            showLock(explainLockErr(e, tok));
+          });
         });
         unlock();
       }
