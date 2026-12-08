@@ -568,6 +568,8 @@
         var s = { SMH: 1, QQQ: 1 };
         var wl = (state && state.whitelist) || {};
         (wl.focus || []).forEach(function (u) { s[u] = 1; });
+        var pos = (state && state.us_positions) || (state && state.strategy && state.strategy.positions) || {};
+        (pos.open || []).forEach(function (p) { if (p && p.sym && p.pos_type !== "PERP_ISOLATED") s[p.sym] = 1; });
         var chains = (state && state.tech_chains) || seed.tech_chains || [];
         chains.forEach(function (ch) { (ch.syms || []).forEach(function (u) { s[u] = 1; }); });
         return Object.keys(s);
@@ -1337,16 +1339,23 @@
         var checkedToday = isTodayCheckedIn();
         var h = [];
 
-        // 1) 我的两本账（唯一余额入口；退潮锁利按钮仅在真有待锁利润 >=$50 时出现，不再摆灰色死按钮）
-        h.push('<section class="panel"><div class="panel-head"><h2>我的两本账与永久安全底座</h2><span class="muted">美股主账户滚大钱 | 币安沙盒封顶 5,000 U</span></div>' +
+        // 1) 我的三本账（众安正股 + Firstrade 期权 + 币安永续）
+        var zaCash = cap.za_cash_usd != null ? cap.za_cash_usd : cap.us_cash_bond_usd;
+        var zaStock = cap.za_stock_usd != null ? cap.za_stock_usd : cap.us_stock_pos_usd;
+        var zaTot = cap.za_total_usd != null ? cap.za_total_usd : ((zaCash || 0) + (zaStock || 0));
+        var ftCash = cap.firstrade_cash_usd != null ? cap.firstrade_cash_usd : 0;
+        var ftLeaps = cap.firstrade_leaps_usd != null ? cap.firstrade_leaps_usd : (cap.us_leaps_pos_usd || 0);
+        var ftTot = cap.firstrade_total_usd != null ? cap.firstrade_total_usd : (ftCash + ftLeaps);
+
+        h.push('<section class="panel"><div class="panel-head"><h2>我的三本账与永久安全底座</h2><span class="muted">众安买1x整股正股 | Firstrade做远期期权 | 币安做低频永续</span></div>' +
           '<div class="cards">' +
-          '<div class="card"><div class="kv-label">折算总净值</div><div class="kv-val">$' + fmt(cap.total_net_usd, 0) + '</div><div class="muted num">约 ' + fmt(rm.current_net_wan, 2) + ' 万 RMB</div></div>' +
-          '<div class="card"><div class="kv-label">美股主账户</div><div class="kv-val">$' + fmt(cap.us_total_usd, 0) + '</div>' +
-          '<div class="muted num">生息现金 $' + fmt(cap.us_cash_bond_usd, 0) + ' | 正股 $' + fmt(cap.us_stock_pos_usd, 0) + (cap.us_leaps_pos_usd > 0 ? (' | LEAPS $' + fmt(cap.us_leaps_pos_usd, 0)) : '') + '</div></div>' +
-          '<div class="card"><div class="kv-label">币安沙盒（上限 5,000 U）</div><div class="kv-val">' + fmt(cap.perp_equity_u, 0) + ' U</div>' +
-          '<div class="muted num">当月手续费 ' + (fa.has_csv ? (fmt(fa.month_fee_u, 1) + ' / 50 U（' + fa.month_trades + ' 笔）') : '--') + '</div></div>' +
-          '<div class="card"><div class="kv-label">安全底座 / 活跃纯利润</div><div class="kv-val">$' + fmt(cap.safety_floor_usd, 0) + ' / <span class="' + (cap.active_profit_pool_usd > 0 ? "up" : "") + '">$' + fmt(cap.active_profit_pool_usd, 0) + '</span></div>' +
-          '<div class="muted num">本金 $' + fmt(cap.invested_principal_usd, 0) + ' + 已焊死利润 $' + fmt(cap.locked_profit_floor_usd, 0) + '</div></div>' +
+          '<div class="card"><div class="kv-label">三账户总净值</div><div class="kv-val">$' + fmt(cap.total_net_usd, 2) + '</div><div class="muted num">安全底座 $' + fmt(cap.safety_floor_usd, 2) + ' | 活跃纯利润 $' + fmt(cap.active_profit_pool_usd, 2) + '</div></div>' +
+          '<div class="card"><div class="kv-label">1. 众安银行（美股正股户）</div><div class="kv-val">$' + fmt(zaTot, 2) + '</div>' +
+          '<div class="muted num">可用现金 $' + fmt(zaCash, 2) + ' | 持仓市值 $' + fmt(zaStock, 2) + '</div></div>' +
+          '<div class="card"><div class="kv-label">2. Firstrade（期权专户）</div><div class="kv-val">$' + fmt(ftTot, 2) + '</div>' +
+          '<div class="muted num">' + (ftTot > 0 ? ('现金 $' + fmt(ftCash, 2) + ' | LEAPS $' + fmt(ftLeaps, 2)) : '空仓 $0（有纯利润且进第4档才划入）') + '</div></div>' +
+          '<div class="card"><div class="kv-label">3. 币安（永续合约户）</div><div class="kv-val">' + fmt(cap.perp_equity_u, 2) + ' U</div>' +
+          '<div class="muted num">' + (cap.perp_equity_u > 0 ? ('封顶 5,000 U | 月费 ' + fmt(fa.month_fee_u, 1) + ' U') : '空仓 0 U（暂停刷单，零损耗）') + '</div></div>' +
           '</div>' +
           (cap.ratchet_can_settle ? (
             '<div class="ticket row-between" style="margin-top: 12px;">' +
@@ -1356,16 +1365,17 @@
               ? '<button type="button" class="btn btn-primary" id="ratchet-confirm-btn">确认永久焊入 40%（$' + fmt(cap.ratchet_lock_preview_usd, 0) + '）</button><button type="button" class="btn" id="ratchet-cancel-btn">取消</button>'
               : '<button type="button" class="btn" id="ratchet-btn">退潮结算锁利 40%</button>') +
             '<span id="ratchet-msg" class="muted"></span></div></div>'
-          ) : '<div class="muted" style="margin-top: 10px;">活跃纯利润池 $' + fmt(cap.active_profit_pool_usd, 0) + '（只有超出安全底座的纯利润才允许在第 4 档买 LEAPS；波段退潮破 20 日线时系统自动弹出 40% 锁利按钮）</div>') +
-          '<details class="fold" style="margin-top: 10px;"><summary>校准账户余额 / 登记每月新增本金</summary><div>' +
+          ) : '<div class="muted" style="margin-top: 10px;">分工纪律：众安银行仅支持整股买卖（平台费每单最低 $1.99）；Firstrade 只放正股赚出的纯利润做 6-12 月 LEAPS；币安永续封顶 5,000 U。</div>') +
+          '<details class="fold" style="margin-top: 10px;"><summary>校准三账户真实余额 / 登记新增入金</summary><div>' +
           '<form id="ledger-form" class="stack" style="margin-top: 12px;"><div class="form-grid">' +
-          '<div class="field"><label for="lg-m">当前第几个月（1-51）</label><input id="lg-m" class="input" type="number" min="1" max="51" step="1" value="' + esc(rm.current_month_idx || 1) + '"></div>' +
-          '<div class="field"><label for="lg-prin">累计已投入总本金（美元）</label><input id="lg-prin" class="input" type="number" min="100" step="100" value="' + esc(cap.invested_principal_usd) + '"></div>' +
-          '<div class="field"><label for="lg-cash">美股生息现金/短债（美元）</label><input id="lg-cash" class="input" type="number" min="0" step="10" value="' + esc(cap.us_cash_bond_usd) + '"></div>' +
-          '<div class="field"><label for="lg-stock">美股 1x 正股市值（美元）</label><input id="lg-stock" class="input" type="number" min="0" step="10" value="' + esc(cap.us_stock_pos_usd) + '"></div>' +
-          '<div class="field"><label for="lg-opt">美股 LEAPS 市值（美元）</label><input id="lg-opt" class="input" type="number" min="0" step="10" value="' + esc(cap.us_leaps_pos_usd || 0) + '"></div>' +
-          '<div class="field"><label for="lg-perp">币安沙盒净值（U，上限 5000）</label><input id="lg-perp" class="input" type="number" min="0" step="10" value="' + esc(cap.perp_equity_u) + '"></div>' +
-          '</div><div class="row"><button type="submit" class="btn" id="lg-submit">保存账本并同步</button><span id="lg-msg" class="muted"></span></div></form>' +
+          '<div class="field"><label for="lg-za-cash">众安银行 · 可用美元现金</label><input id="lg-za-cash" class="input" type="number" min="0" step="0.01" value="' + esc(zaCash) + '"></div>' +
+          '<div class="field"><label for="lg-za-stock">众安银行 · 当前持仓市值</label><input id="lg-za-stock" class="input" type="number" min="0" step="0.01" value="' + esc(zaStock) + '"></div>' +
+          '<div class="field"><label for="lg-ft-cash">Firstrade · 可用现金</label><input id="lg-ft-cash" class="input" type="number" min="0" step="0.01" value="' + esc(ftCash) + '"></div>' +
+          '<div class="field"><label for="lg-ft-opt">Firstrade · 期权持仓市值</label><input id="lg-ft-opt" class="input" type="number" min="0" step="0.01" value="' + esc(ftLeaps) + '"></div>' +
+          '<div class="field"><label for="lg-perp">币安永续 · 账户净值（U）</label><input id="lg-perp" class="input" type="number" min="0" step="0.01" value="' + esc(cap.perp_equity_u) + '"></div>' +
+          '<div class="field"><label for="lg-prin">三账户累计已投入总本金（美元）</label><input id="lg-prin" class="input" type="number" min="10" step="0.01" value="' + esc(cap.invested_principal_usd) + '"></div>' +
+          '<input id="lg-m" type="hidden" value="' + esc(rm.current_month_idx || 1) + '">' +
+          '</div><div class="row"><button type="submit" class="btn" id="lg-submit">保存三账户余额并同步</button><span id="lg-msg" class="muted"></span></div></form>' +
           '</div></details></section>');
 
         // 2) 极简复盘打卡（砍掉重复余额输入与 5 个累赘勾选项：选 1 个标签 + 选填 1 句复盘直接保存）
@@ -1478,28 +1488,39 @@
         if (lgForm) {
           lgForm.addEventListener("submit", function (ev) {
             ev.preventDefault();
+            var zaC = Number($("lg-za-cash").value || 0);
+            var zaS = Number($("lg-za-stock").value || 0);
+            var ftC = Number($("lg-ft-cash").value || 0);
+            var ftO = Number($("lg-ft-opt").value || 0);
+            var perpV = Number($("lg-perp").value || 0);
             var payload = {
               current_month_idx: Number($("lg-m").value || 1),
-              invested_principal_usd: Number($("lg-prin").value || 5000),
-              us_cash_bond_usd: Number($("lg-cash").value || 0),
-              us_stock_pos_usd: Number($("lg-stock").value || 0),
-              us_options_pos_usd: Number($("lg-opt").value || 0),
-              perp_equity_usd: Number($("lg-perp").value || 0)
+              invested_principal_usd: Number($("lg-prin").value || 0),
+              za_cash_usd: zaC,
+              za_stock_usd: zaS,
+              firstrade_cash_usd: ftC,
+              firstrade_leaps_usd: ftO,
+              us_cash_bond_usd: zaC + ftC,
+              us_stock_pos_usd: zaS,
+              us_options_pos_usd: ftO,
+              perp_equity_usd: perpV
             };
             var sb = $("lg-submit");
             sb.disabled = true;
             if (isLocalMac) {
               fetch("/api/v4/ledger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
                 .then(function (r) { return r.json(); })
-                .then(function (st) { state = st; renderJournal(); setText("lg-msg", "账本已更新并同步双端", "ok-txt"); })
+                .then(function (st) { state = st; renderJournal(); setText("lg-msg", "三本账已更新并同步双端", "ok-txt"); })
                 .catch(function () { sb.disabled = false; setText("lg-msg", "保存失败", "bad-txt"); });
             } else {
               ghPut(function (ud) {
                 ud.plan = ud.plan || {};
                 Object.assign(ud.plan, payload);
-                ud.plan.us_stock_equity_usd = payload.us_cash_bond_usd + payload.us_stock_pos_usd + payload.us_options_pos_usd;
-                ud.equity = payload.perp_equity_usd;
-              }, "sync(mobile v5): ledger").then(function (ud) {
+                ud.plan.za_total_usd = zaC + zaS;
+                ud.plan.firstrade_total_usd = ftC + ftO;
+                ud.plan.us_stock_equity_usd = zaC + zaS + ftC + ftO;
+                ud.equity = perpV;
+              }, "sync(mobile v5): 3-account ledger").then(function (ud) {
                 state.plan = ud.plan;
                 state.equity = ud.equity;
                 cacheState();
