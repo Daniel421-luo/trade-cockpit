@@ -548,6 +548,7 @@
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="us">美股主升浪舱</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="perp">永续战术舱</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">知行复盘</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="guide">说明书</button>
         </nav>
       </div>
       <div class="row">
@@ -565,6 +566,7 @@
     <section id="tab-us" class="stack" style="margin-top: 16px;" hidden></section>
     <main id="tab-perp" class="stack" style="margin-top: 16px;" hidden></main>
     <section id="tab-journal" class="stack" style="margin-top: 16px;" hidden></section>
+    <section id="tab-guide" class="stack" style="margin-top: 16px;" hidden></section>
 
     <details class="panel fold" id="calc-panel" style="margin-top: 16px;" hidden>
       <summary>手动定损算单（只算白名单内标的，不替代决策单）</summary>
@@ -626,7 +628,7 @@
       var ws = { binance: {}, okx: {} };
       var selected = null;
       var urlTab = (new URLSearchParams(location.search).get("tab") || "").trim();
-      var activeTab = (urlTab === "perp" || urlTab === "journal" || urlTab === "strategy" || urlTab === "us") ? urlTab : "strategy";
+      var activeTab = (urlTab === "perp" || urlTab === "journal" || urlTab === "strategy" || urlTab === "us" || urlTab === "guide") ? urlTab : "strategy";
       var expandedChainId = null;
       var expandedV15Sym = null;
       var closingPosId = null;
@@ -980,7 +982,7 @@
         h.push('<section class="panel hero ' + heroCls + '">' +
           '<div class="row-between"><div class="hero-title">战略击球分 ' + clean(scoreTxt) + ' | ' + clean(bat.grade || "") + '</div>' +
           '<span class="pill ' + (cyc.code === "Q3" || cyc.code === "Q2" ? "pill-up" : "pill-gold") + '">' + clean(cyc.quadrant || cyc.code || "") + '（正股上限 ' + fmt(cyc.dd_effective_cap_pct != null ? cyc.dd_effective_cap_pct : cyc.stock_cap_pct, 0) + '%）</span></div>' +
-          '<div class="hero-sub">' + clean(bat.directive || "") + '</div>' +
+          '<div class="hero-sub">' + clean(bat.directive || "") + '（读分标尺：70+ 顺风主攻 | 45-69 轻仓试探 | 45以下休战守现金）</div>' +
           (bat.breakdown && bat.breakdown.length ? '<div class="cards" style="margin-top: 12px;">' + bat.breakdown.map(function (b) {
             return '<div class="card"><div class="row-between"><span class="kv-label">' + clean(b.label) + '</span><strong class="num">' + b.pts + ' / ' + b.max + '</strong></div><div class="muted num" style="margin-top: 4px;">' + clean(b.note) + '</div></div>';
           }).join("") + '</div>' : '') +
@@ -1046,7 +1048,7 @@
         // 4) 泛科技 5 大细分链赛马 + 当周作战白名单（单一真相源 + 周中纪律锁）
         var chains = s.chains || [];
         if (!expandedChainId && chains.length) expandedChainId = chains[0].id;
-        h.push('<section class="panel"><div class="panel-head"><h2>泛科技五大细分链周度赛马</h2><span class="muted">点选细分链展开成分股强弱与 TradingView 原图</span></div><div class="cards">');
+        h.push('<section class="panel"><div class="panel-head"><h2>泛科技五大细分链周度赛马</h2><span class="muted">RS 强弱分：50=同步SMH，75+=抗跌领涨真龙头（非RSI指标）</span></div><div class="cards">');
         chains.forEach(function (ch, idx) {
           var isExp = expandedChainId === ch.id;
           var pCls = ch.status === "主线领跑" ? "pill pill-up" : (ch.status === "相对抗跌" ? "pill pill-gold" : "pill");
@@ -1480,7 +1482,7 @@
 
         // 3) 当周白名单龙头 V15.5 四态灯与 16 分卡片
         var cards = uc.cards || [];
-        h.push('<section class="panel"><div class="panel-head"><h2>当周白名单 V15.5 四态灯雷达（满分 16 分）</h2><span class="muted">11 分自动计算 + 5 分下单前期权链/催化剂核对</span></div><div class="cards">');
+        h.push('<section class="panel"><div class="panel-head"><h2>当周白名单 V15.5 四态灯雷达（满分 16 分）</h2><span class="muted">绿灯重点候选(满8分且0阻断)才看期权链 | 黄灯等待 | 蓝灯观察(未回调5%) | 灰灯不做</span></div><div class="cards">');
         cards.forEach(function (c) {
           var q = mv.equities[c.sym];
           var px = q ? q.px : c.px;
@@ -2003,6 +2005,68 @@
         setText("pill-feed", feed + " | " + vix + " | 美东" + etSession(), "pill");
       }
 
+      // ───────── 渲染：实战说明书 ─────────
+      function renderGuide() {
+        var v = computeView();
+        var h = [];
+        h.push('<section class="panel hero state-go">' +
+          '<div class="hero-title">交易总控台 v4 实战说明书（日常 10 分钟 | 周日 30 分钟）</div>' +
+          '<div class="hero-sub">四个工作区不用每次全看：每晚开盘看「永续战术舱」，有美股持仓扫一眼「美股主升浪舱」，收工 30 秒点「知行复盘」，每周日看 20 分钟「战略总控室」。首次使用请先在战略总控室展开「登记月度入金与更新两本账拆分」核对一次真实余额。</div>' +
+          '</section>');
+
+        h.push('<section class="panel"><div class="panel-head"><h2>一、四个页签分工与每日作息</h2><span class="pill pill-accent">极简流程</span></div>' +
+          '<div class="cards">' +
+          '<div class="card"><strong>1. 战略总控室（周日 20 分钟）</strong><p style="margin-top: 6px;">管全局方向与美股总仓位上限；从五链赛马第 1、2 名赛道里选出下周 3-5 只主攻白名单（周一至周五自动上锁禁加股）；大浪退潮时一键锁住 40% 新增纯利润。</p></div>' +
+          '<div class="card"><strong>2. 美股主升浪舱（每日 2 分钟）</strong><p style="margin-top: 6px;">管 Firstrade 美股安全袋（$）；看 5 只白名单谁亮了 V15.5 绿灯「重点候选」；盯在手持仓的 -50% 硬止损、DTE 7天红线、21 交易日上限与 +300% 禁早跑锁。</p></div>' +
+          '<div class="card"><strong>3. 永续战术舱（每晚 22:25 看 3 分钟）</strong><p style="margin-top: 6px;">管币安永续训练袋（U）；自动吃进每日 15:10 决策单并核对开盘熔断。顶栏红/黄牌直接 0 单关机；绿牌只点「优先备挂」卡片按逐仓指令挂止损+限价单。</p></div>' +
+          '<div class="card"><strong>4. 知行复盘（每晚收工 30 秒）</strong><p style="margin-top: 6px;">点选今日实际动作标签保存，自动绑定当日客观行情写回 Obsidian；监控当月手续费是否超 50U（10% 警戒线）；每两周点「复制 AI 投委会审计包」纠偏。</p></div>' +
+          '</div></section>');
+
+        h.push('<section class="panel"><div class="panel-head"><h2>二、四大评分与警报速查字典（彻底看懂每个数字）</h2><span class="muted">四套分各管一层，不混看</span></div>' +
+          '<div class="list-rows">' +
+          '<div><span class="row-text"><strong>1. 战略击球分（0-100 分 | 管总仓位打几成）</strong><br>' +
+          '由 4 块透明相加：大盘趋势 35 分（SMH 站上 MA20 得 15、站上 MA50 得 12、MA20 高于 MA50 得 8）+ 五链广度 30 分（站上 MA20 股票占比 18 + 榜首链 20 日动量 12）+ 宏观避险 20 分（VIX 低于 18/22/25 得 12/8/3 分；近 10 日科技跑赢可口可乐 KO 得 8 分，KO 避险跑赢超 3% 得 0 分）+ 事件窗口 15 分（常态 15 / 灰犀牛 5 / 黑天鹅 0 且总分封顶 25）。<br>' +
+          '<span class="ok-txt">读法：70-100 分顺风重仓主攻 | 45-69 分轻仓试探 | 0-44 分休战攒现金。</span></span></div>' +
+          '<div><span class="row-text"><strong>2. RS 相对强弱分（5-99 分 | 管买哪只真龙头，注意不是 RSI 超买指标）</strong><br>' +
+          '以 50 分为基准，衡量个股相对半导体指数 SMH 的超额强弱（叠加 20 日/60 日跑赢幅度、均线位置与大跌日抗跌度）。RS=50 代表跟大盘同步；RS 75 以上代表大盘跌它抗跌、大盘涨它领涨的真龙头；RS 35 以下代表弱势掉队股（严禁因跌得多去抄底低 RS 股）。五链赛马分则是赛道内成分股 RS 与均线占比的综合排位。</span></div>' +
+          '<div><span class="row-text"><strong>3. V15.5 四态灯评分（满分 16 分 | 管美股 21-30 天期权 Call 买点）</strong><br>' +
+          '1:1 复刻 Jarvis v15.5 Pine 策略（只认常规盘确认日K，夜盘价格仅作观测）：<br>' +
+          '自动 11 分 = 日线多头(收盘高于MA20且MA20上行) 2 分 + 强趋势(MA20高于MA50) 1 分 + L1 回调到位(距20日高点回撤不少于5%，防追高) 1 分 + L2 结构未破波段低点 1 分 + L3/Fib 位置 2 分(多头趋势下自动拿满) + 放量1.3倍且日涨超1.5%确认 1 分 + ATR波动不超8% 1 分 + 大盘环境(SMH与QQQ均高于MA50得2分，仅SMH达标得1分)；未来48h有重大事件扣 2 分并一票否决。<br>' +
+          '手录 5 分 = 下单前看期权链填 DTE(21-30天1分) + Delta(0.60-0.75得1分) + IV Rank(低于70%得1分，70%以上期权太贵直接否决) + 买卖价差(不超5%得1分) + 明确催化剂(1分)。<br>' +
+          '<span class="ok-txt">四态灯：只有亮「重点候选」（满 8 分 + L1/L2/L3 全过 + 0 阻断）才准看期权链准备下单；「观察」代表趋势多头但还没回调够 5%，绝不追高。</span></span></div>' +
+          '<div><span class="row-text"><strong>4. DEFCON 危机哨（顶栏实时判定）</strong><br>' +
+          'DEFCON 3 常态（绿）：按计划做；DEFCON 2 灰犀牛（黄）：距 FOMC/CPI/重磅财报清仓死线不足 24 小时，锁死新仓并按死线平短线；DEFCON 1 黑天鹅（红）：VIX 不低于 25 或单日暴涨 15%、SMH/QQQ 单日跌 3.5% 以上、或白名单个股跌 7% 以上时触发，期权与永续 100% 只退不进、旧挂单全部作废，同时自动扫描暴跌日抗跌王留作周日候选。</span></div>' +
+          '</div></section>');
+
+        h.push('<div class="grid-2">' +
+          '<section class="panel"><div class="panel-head"><h2>三、四象限与深跌刻度怎么配合？</h2></div>' +
+          '<div class="list-rows">' +
+          '<div><span class="row-text"><strong>核心原则：象限定总上限，深跌刻度定上限内的分批节奏（绝不突破周期上限）</strong></span></div>' +
+          '<div><span class="row-text"><strong>Q1 空头蓄水期（SMH 低于 MA20 与 MA50）</strong>：正股总上限锁死 20%（留 80% 真现金）。其中 SMH 52 周回撤未到 -20% 时买 0%；到 -20% 开放一半（10%）；到 -30% 开放满额（20% 1x 正股）。</span></div>' +
+          '<div><span class="row-text"><strong>Q2 右侧试攻期（SMH 站回 MA20）</strong>：正股上限升至 60%。</span></div>' +
+          '<div><span class="row-text"><strong>Q3 主升满仓期（SMH 高于 MA20 高于 MA50）</strong>：正股上限 90%，纯利润池 0% 抽水全速复利。</span></div>' +
+          '<div><span class="row-text"><strong>Q4 破位退潮期（高位跌破 MA20）</strong>：正股上限降至 40%，触发退潮锁利 40% 棘轮。</span></div>' +
+          '</div></section>' +
+          '<section class="panel"><div class="panel-head"><h2>四、退潮锁利棘轮与实证门禁举例</h2></div>' +
+          '<div class="list-rows">' +
+          '<div><span class="row-text"><strong>退潮结算锁利 40% 棘轮（数字举例）</strong><br>假设投入本金 $10,000，主升浪滚到 $25,000（新增纯利润 $15,000）。大盘跌破 MA20 退潮时点「退潮结算锁利 40%」：$6,000（40%）永久焊入安全底座（底座升至 $16,000 只升不降，钱留 Firstrade 现金/短债层）；余下 $9,000（60%）留活跃纯利润池备战下一波期权总攻。</span></div>' +
+          '<div><span class="row-text"><strong>期权五项实证解锁门禁</strong><br>未同时满足「活跃纯利润大于0 + V15.5实盘满15笔 + 胜率不低于30% + 盈亏比不低于2.0 + 知行合规率不低于95%」前，系统强制处于「期权纸面锁定期」，拦截实盘期权单，只开放纸面演练单。</span></div>' +
+          '<div><span class="row-text"><strong>海力士双市场代码防串台</strong><br>永续战术舱的 SKHYNIX 是币安/OKX 韩股本尊合约（约 940+）；战略舱与美股舱的 SKHY 是美股 1/10 股 ADS（约 124），两者已彻底隔离。</span></div>' +
+          '</div></section></div>');
+
+        h.push('<section class="panel"><div class="panel-head"><h2>五、永续四档卡片与美股持仓护栏读法</h2></div>' +
+          '<div class="grid-2"><div class="list-rows">' +
+          '<div><span class="row-text"><strong>永续「已穿档作废」</strong>：美股开盘直接跳空跌穿了该档接多触发价，空头跳空急杀不接飞刀，该档自动作废。</span></div>' +
+          '<div><span class="row-text"><strong>永续「优先备挂」</strong>：有效档里离现价最近的一档。点击即出逐仓挂单卡，务必在币安先设止损再挂限价单，严禁用全仓（Cross）。</span></div>' +
+          '</div><div class="list-rows">' +
+          '<div><span class="row-text"><strong>美股期权「未达 +300% 禁早跑锁」</strong>：V15 回测显示赚 80%-100% 就跑会丢掉 80% 长期总利润。未满 14 交易日且未破 -50% 止损时，不到 +300% 严禁手痒早跑。</span></div>' +
+          '<div><span class="row-text"><strong>美股期权三条强平红线</strong>：① 触及 -50% 硬止损立砍；② 剩 DTE 不足 7 天仍未盈利立平；③ 满 21 个交易日无条件清仓。</span></div>' +
+          '</div></div></section>');
+
+        $("tab-guide").innerHTML = h.join("");
+        renderHeader(v, activeFeedSources(v));
+      }
+
       // ───────── 渲染：知行复盘 ─────────
       function journals() {
         return (state && state.journals) || [];
@@ -2424,10 +2488,12 @@
         $("tab-us").hidden = t !== "us";
         $("tab-perp").hidden = t !== "perp";
         $("tab-journal").hidden = t !== "journal";
+        $("tab-guide").hidden = t !== "guide";
         $("calc-panel").hidden = t !== "perp";
         if (t === "strategy") renderStrategy();
         else if (t === "us") renderUsCabin();
         else if (t === "journal") renderJournal();
+        else if (t === "guide") renderGuide();
         else renderPerp();
       }
       document.querySelectorAll(".tab-btn").forEach(function (b) {
