@@ -475,6 +475,7 @@
       var activeTab = urlTab === "journal" ? "journal" : "main";
       var expandedChainId = null;
       var closingPosId = null;
+      var buyingSym = null;
       var ratchetConfirming = false;
 
       function extractToken(raw) {
@@ -594,6 +595,15 @@
         return { equities: eq, perps: perps, vix: vix, snapTs: base.ts_bj || "" };
       }
 
+      function isTodayCheckedIn() {
+        var today = bjToday();
+        var js = (state && state.journals) || [];
+        for (var i = 0; i < js.length; i++) {
+          if ((js[i].date || "") === today) return true;
+        }
+        return false;
+      }
+
       function strategyData() {
         if (state && state.strategy && state.strategy.regime) return state.strategy;
         var chains = ((state && state.tech_chains) || seed.tech_chains || []).map(function (c) {
@@ -601,19 +611,27 @@
         });
         return {
           weekend_open: bjIsWeekend(),
-          lock_banner: bjIsWeekend() ? "周末换仓窗开放（周六/周日）：挑 3-5 只最强龙头作为下周唯一关注池" : "周中纪律锁（周一至周五）：盘中禁临时加股追涨，只允许剔除破位股或记入周日备选",
+          lock_banner: "系统自动从前两名强势赛道筛出 Top 3 主攻龙头",
           regime: {
             gear_num: 1,
-            gear_title: "待电脑端同步日线档位",
+            gear_title: "待同步市场档位",
             posture: "wait",
+            tonight: {
+              tone: "wait",
+              headline: "今晚动作：等待同步行情与账本数据",
+              sub: "解锁私有云仓或启动电脑端服务后自动给出今晚唯一动作指令",
+              cta_type: "none",
+              cta_label: "",
+              checked_in_today: false
+            },
             summary: "电脑端服务启动后自动读取 SMH / QQQ 日线均线、52 周回撤与 VIX 计算当前市场档位",
             crisis_note: "",
             stock_cap_pct: 0, max_stock_usd: 0, remaining_stock_usd: 0,
             leaps_allowed: false, leaps_status: "锁定（仅第 4 档主升浪且有纯利润垫时开启）",
             perp_allowed: false, perp_status: "待同步沙盒状态",
-            gauges: {}, events_48h: []
+            gauges: {}, events_48h: [], solo_crashes: []
           },
-          whitelist: { week_of: bjToday(), max_focus: 5, focus: ["NVDA", "SKHY", "MU", "SNDK", "ANT"], storm_candidates: [] },
+          whitelist: { week_of: bjToday(), max_focus: 3, auto_mode: true, focus: ["ANET", "COHR", "PLTR"], pinned: [], excluded: [], storm_candidates: [] },
           focus_cards: [],
           chains: chains,
           storm: { active: false, reason: "", leaders: [] },
@@ -633,250 +651,294 @@
 
       function renderHeader(mv, reg) {
         var gNum = reg.gear_num || 1;
-        var pCls = reg.posture === "go" ? "pill-up" : (reg.posture === "stop" ? "pill-down" : "pill-gold");
-        setText("pill-gear", (reg.posture === "stop" ? "黑天鹅断路 | 第" + gNum + "档" : "市场第 " + gNum + " 档"), "pill " + pCls);
-        var srcs = {};
-        perpKeys().forEach(function (k) { var p = mv.perps[k]; if (p && p.src) srcs[p.src] = 1; });
-        var feed = Object.keys(srcs).length ? "合约 " + Object.keys(srcs).join("/") : "合约未连接";
-        var vix = mv.vix ? "VIX " + fmt(mv.vix.px) : (reg.gauges && reg.gauges.vix_px ? "VIX " + fmt(reg.gauges.vix_px) : "VIX --");
-        setText("pill-feed", feed + " | " + vix + " | 美东" + etSession(), "pill");
+        var tn = reg.tonight || {};
+        var tone = tn.tone || reg.posture || "wait";
+        var pCls = tone === "go" ? "pill-up" : (tone === "stop" ? "pill-down" : "pill-gold");
+        var lbl = tone === "stop" ? ("持仓风控警报 | 第" + gNum + "档") : ("市场第 " + gNum + " 档");
+        setText("pill-gear", lbl, "pill " + pCls);
+        var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
+        var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
+        setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
       }
 
-      // ═════════════════════════ 页签 1：作战主控（单漏斗） ═════════════════════════
+      // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
       function renderMain() {
         var mv = marketView();
         var s = strategyData();
         var reg = s.regime || {};
         var g = reg.gauges || {};
-        var wl = (state && state.whitelist) || s.whitelist || { focus: [], storm_candidates: [] };
+        var wl = (state && state.whitelist) || s.whitelist || { focus: [], pinned: [], excluded: [], storm_candidates: [] };
         var weekend = s.weekend_open != null ? s.weekend_open : bjIsWeekend();
         var pos = s.positions || { open: [], closed: [] };
         var opens = pos.open || [];
         var psb = s.perp_sandbox || {};
         var cap = s.capital || {};
         var sheets = (state && state.sheets) || {};
+        var checkedToday = isTodayCheckedIn() || !!(reg.tonight && reg.tonight.checked_in_today);
+        var tn = reg.tonight || {
+          tone: reg.posture || "wait",
+          headline: reg.gear_title || "今晚动作：按档位执行",
+          sub: reg.summary || "",
+          cta_type: "quick_checkin",
+          cta_tag: "按规则空仓持币",
+          cta_label: checkedToday ? "今日已打卡收工" : "今日守纪 · 一键打卡"
+        };
         var h = [];
 
-        // ── 漏斗第 1 层：唯一市场总开关 + 三级武器权限 ──
-        var heroCls = reg.posture === "go" ? "state-go" : (reg.posture === "stop" ? "state-stop" : "state-wait");
+        // ── 第 1 块：今晚唯一动作总指令（计算过程全部默认折叠隐藏） ──
+        var heroTone = tn.tone || "wait";
+        var heroCls = heroTone === "go" ? "state-go" : (heroTone === "stop" ? "state-stop" : "state-wait");
+        var ctaHtml = "";
+        if (tn.cta_type === "quick_checkin") {
+          ctaHtml = checkedToday
+            ? '<span class="pill pill-up">今日已打卡收工</span>'
+            : '<button type="button" class="btn btn-primary" id="tonight-cta-btn" data-cta="quick_checkin" data-tag="' + esc(tn.cta_tag || "按规则空仓持币") + '">' + clean(tn.cta_label || "今日守纪一键打卡") + '</button>';
+        } else if (tn.cta_type && tn.cta_type !== "none") {
+          ctaHtml = '<button type="button" class="btn btn-primary" id="tonight-cta-btn" data-cta="' + esc(tn.cta_type) + '" data-sym="' + esc(tn.cta_sym || "") + '">' + clean(tn.cta_label || "立即处理") + '</button>';
+        }
+        var vixDisp = mv.vix ? mv.vix.px : g.vix_px;
         h.push('<section class="panel hero ' + heroCls + '">' +
-          '<div class="hero-title">' + clean(reg.gear_title || "") + '</div>' +
-          '<div class="hero-sub">' + clean(reg.summary || "") + '</div>' +
-          (reg.crisis_note ? '<div class="banner banner-stop" style="margin-top: 10px;">' + clean(reg.crisis_note) + '</div>' : '') +
-          '<div class="grid-3" style="margin-top: 12px;">' +
-          '<div class="card"><div class="row-between"><span class="kv-label">第 1 级 | 1x 龙头正股</span><span class="pill ' + (reg.stock_cap_pct > 0 ? "pill-up" : "") + '">上限 ' + (reg.stock_cap_pct || 0) + '%</span></div>' +
-          '<div class="num muted" style="margin-top: 4px;">最多配 $' + fmt(reg.max_stock_usd, 0) + ' | 剩余可买 $' + fmt(reg.remaining_stock_usd, 0) + '（其余拿美元现金吃息）</div></div>' +
-          '<div class="card"><div class="row-between"><span class="kv-label">第 2 级 | 6-12月 LEAPS</span><span class="pill ' + (reg.leaps_allowed ? "pill-up" : "") + '">' + (reg.leaps_allowed ? "可出击" : "锁定") + '</span></div>' +
-          '<div class="num muted" style="margin-top: 4px;">' + clean(reg.leaps_status || "") + '</div></div>' +
-          '<div class="card"><div class="row-between"><span class="kv-label">第 3 级 | 币安永续沙盒</span><span class="pill ' + (reg.perp_allowed ? "pill-up" : "pill-down") + '">' + (reg.perp_allowed ? "低频可用" : "暂停新仓") + '</span></div>' +
-          '<div class="num muted" style="margin-top: 4px;">' + clean(reg.perp_status || "") + '</div></div>' +
+          '<div class="row-between">' +
+          '<div style="flex: 1 1 320px; min-width: 0;">' +
+          '<div class="hero-title">' + clean(tn.headline || "") + '</div>' +
+          '<div class="hero-sub">' + clean(tn.sub || "") + '</div>' +
           '</div>' +
-          '<div class="grid-3" style="margin-top: 10px;">' +
-          '<div class="card"><div class="kv-label">半导体基准 SMH</div><div class="num"><strong>' + fmt(g.smh_px) + '</strong>（' + fmtS(g.smh_chg_1d) + '%）<br><span class="muted">20日线 ' + fmt(g.smh_ma20) + ' | 50日线 ' + fmt(g.smh_ma50) + ' | 52周 ' + fmtS(g.smh_dd_52w_pct, 1) + '%</span></div></div>' +
-          '<div class="card"><div class="kv-label">纳指 QQQ 与恐慌 VIX</div><div class="num"><strong>QQQ ' + fmt(g.qqq_px) + '</strong>（50日线 ' + fmt(g.qqq_ma50) + '）<br><span class="muted">VIX ' + fmt(mv.vix ? mv.vix.px : g.vix_px) + '（满 25 触发黑天鹅锁仓）</span></div></div>' +
-          '<div class="card"><div class="kv-label">未来 48 小时重大事件</div><div class="muted">' +
-          ((reg.events_48h && reg.events_48h.length) ? clean(reg.events_48h[0].text) : "未来 48 小时无重磅宏观或核心财报") + '</div></div>' +
-          '</div></section>');
+          (ctaHtml ? '<div class="row">' + ctaHtml + '<span id="tonight-msg" class="muted"></span></div>' : '') +
+          '</div>' +
+          '<details class="fold" style="margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px;">' +
+          '<summary>查看系统计算过程（第 ' + (reg.gear_num || 1) + ' 档 | SMH ' + fmtS(g.smh_dd_52w_pct, 1) + '% | VIX ' + fmt(vixDisp, 1) + ' | 三级权限明细）</summary>' +
+          '<div class="stack" style="margin-top: 10px;">' +
+          '<div class="muted">' + clean(reg.gear_title || "") + '：' + clean(reg.summary || "") + '</div>' +
+          (reg.crisis_note ? '<div class="banner banner-wait">' + clean(reg.crisis_note) + '</div>' : '') +
+          '<div class="grid-3">' +
+          '<div class="card"><div class="kv-label">第 1 级 | 1x 龙头正股</div><div class="num">上限 <strong>' + (reg.stock_cap_pct || 0) + '%</strong>（总额 $' + fmt(reg.max_stock_usd, 0) + ' | 剩余可买 $' + fmt(reg.remaining_stock_usd, 0) + '）</div></div>' +
+          '<div class="card"><div class="kv-label">第 2 级 | 6-12月 LEAPS</div><div class="num">' + clean(reg.leaps_status || "") + '</div></div>' +
+          '<div class="card"><div class="kv-label">第 3 级 | 币安低频永续</div><div class="num">' + clean(reg.perp_status || "") + '</div></div>' +
+          '</div>' +
+          '<div class="grid-3">' +
+          '<div class="card"><div class="kv-label">半导体基准 SMH</div><div class="num">现价 <strong>' + fmt(g.smh_px) + '</strong>（' + fmtS(g.smh_chg_1d) + '%）<br><span class="muted">20日线 ' + fmt(g.smh_ma20) + ' | 50日线 ' + fmt(g.smh_ma50) + ' | 52周回撤 ' + fmtS(g.smh_dd_52w_pct, 1) + '%</span></div></div>' +
+          '<div class="card"><div class="kv-label">纳指 QQQ 与恐慌 VIX</div><div class="num">QQQ <strong>' + fmt(g.qqq_px) + '</strong>（50日线 ' + fmt(g.qqq_ma50) + '）<br><span class="muted">VIX ' + fmt(vixDisp, 2) + '（≥25 锁杠杆不锁正股；≥35 急杀暂缓接刀）</span></div></div>' +
+          '<div class="card"><div class="kv-label">近 48 小时重大事件</div><div class="muted">' +
+          ((reg.events_48h && reg.events_48h.length) ? reg.events_48h.slice(0, 2).map(function (e) { return clean(e.text); }).join("；") : "近 48 小时无重磅宏观或核心财报死线") +
+          '</div></div>' +
+          '</div></div></details></section>');
 
-        // ── 漏斗第 2 层：本周 3-5 只主攻龙头作战卡（日线买卖水位直接算好） ──
-        var focusMap = {};
-        (s.focus_cards || []).forEach(function (fc) { focusMap[fc.sym] = fc; });
-        h.push('<section class="panel"><div class="panel-head"><h2>本周主攻龙头（' + (wl.focus || []).length + ' / 5 只 | 日线关键水位）</h2>' +
-          '<span class="muted">' + clean(s.lock_banner || "") + '</span></div>' +
-          '<div class="cards">' +
-          ((wl.focus || []).length ? (wl.focus || []).map(function (sym) {
-            var fc = focusMap[sym] || { sym: sym, name: sym };
-            var q = mv.equities[sym];
-            var px = q ? q.px : fc.px;
-            var chg = (q && q.chg_pct != null) ? q.chg_pct : fc.chg_1d;
-            var ext = fc.ext;
-            var a20 = fc.alpha_20d;
-            var aCls = (a20 || 0) >= 0 ? "pill-up" : "pill";
-            return '<div class="card">' +
-              '<div class="row-between"><strong>' + esc(sym) + '</strong>' +
-              '<span class="pill ' + aCls + '">' + (a20 != null ? ("20日较SMH " + fmtS(a20, 1) + "%") : "待同步") + '</span></div>' +
-              '<div class="muted">' + clean(fc.name || "") + '</div>' +
-              '<div class="card-price" style="margin-top: 4px;">' + fmt(px) + '</div>' +
-              '<div class="num ' + ((chg || 0) >= 0 ? "up" : "down") + '">日线 ' + fmtS(chg) + '%' + (fc.session_date ? '（' + esc(fc.session_date) + '）' : '') + '</div>' +
-              (ext && ext.ext_px ? '<div class="num muted">' + clean(ext.ext_label) + ' ' + fmt(ext.ext_px) + '（' + fmtS(ext.ext_chg_pct) + '%）</div>' : '') +
-              '<div class="list-rows" style="margin-top: 8px;">' +
-              '<div><span class="row-text"><span class="muted">趋势：</span>' + clean(fc.trend_label || "--") + '</span></div>' +
-              '<div><span class="row-text"><span class="muted">买点：</span>' + clean(fc.buy_zone || "--") + '</span></div>' +
-              '<div><span class="row-text"><span class="muted">风控：</span>硬止损 $' + fmt(fc.stop_ref) + (fc.exit_ma20_ref ? ' | 破20日线 $' + fmt(fc.exit_ma20_ref) + ' 退潮' : '') + '</span></div>' +
-              (reg.gear_num === 4 && fc.leaps_guide ? '<div><span class="row-text"><span class="muted">LEAPS：</span>' + clean(fc.leaps_guide) + '</span></div>' : '') +
+        // ── 第 2 块：我的当前持仓管家（仅在有持仓时置顶显示；空仓时自动隐藏不占屏！） ──
+        if (opens.length) {
+          h.push('<section class="panel" id="positions-panel"><div class="panel-head"><h2>我的当前持仓（自动盯紧硬止损与 20 日均线）</h2>' +
+            '<span class="muted">未破线拿住不动；破线去券商/交易所卖出后点「平仓结算」</span></div><div class="stack">');
+          opens.forEach(function (p) {
+            var isLeaps = p.pos_type === "LEAPS_CALL";
+            var isPerp = p.pos_type === "PERP_ISOLATED";
+            var bCls = p.severity === "stop" ? "banner-stop" : (p.severity === "warn" ? "banner-wait" : "banner-go");
+            var isClosing = closingPosId === p.id;
+            var livePx = p.current_price;
+            if (p.pos_type === "STOCK_1X" && mv.equities[p.sym]) livePx = mv.equities[p.sym].px;
+            else if (isPerp && mv.perps[p.sym]) livePx = mv.perps[p.sym].px;
+            var mult = isLeaps ? 100 : 1;
+            var isShort = isPerp && p.direction === "SHORT";
+            var pnlUsd = isShort ? (p.entry_price - livePx) * p.qty * mult : (livePx - p.entry_price) * p.qty * mult;
+            var pnlPct = p.entry_price > 0 ? ((isShort ? (p.entry_price / livePx - 1) : (livePx / p.entry_price - 1)) * 100) : 0;
+            var unitLbl = isLeaps ? " 张" : (isPerp ? " 份" : " 股");
+
+            h.push('<div class="card">' +
+              '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.contract_label || "") + '</strong> ' +
+              '<span class="pill ' + (p.mode === "LIVE" ? "pill-accent" : "") + '">' + (p.mode === "LIVE" ? "实盘" : "纸面演练") + '</span></div>' +
+              '<div class="num ' + (pnlUsd >= 0 ? "up" : "down") + '"><strong>' + fmtS(pnlUsd, 0) + ' USD（' + fmtS(pnlPct, 1) + '%）</strong></div></div>' +
+              '<div class="ticket-grid">' +
+              '<div><div class="kv-label">买入成本价</div><div class="kv-val">$' + fmt(p.entry_price) + '</div></div>' +
+              '<div><div class="kv-label">最新价格</div><div class="kv-val" id="pos-px-' + p.id + '">$' + fmt(livePx) + '</div></div>' +
+              '<div><div class="kv-label">硬止损红线</div><div class="kv-val bad-txt">$' + fmt(p.stop_price) + '</div></div>' +
+              '<div><div class="kv-label">数量 / 市值</div><div class="kv-val">' + fmt(p.qty, isLeaps ? 0 : 2) + unitLbl + ' / $' + fmt(livePx * p.qty * mult, 0) + '</div></div>' +
+              (p.ma20_px ? '<div><div class="kv-label">20日退潮线</div><div class="kv-val">$' + fmt(p.ma20_px) + '</div></div>' : '') +
+              (isLeaps ? '<div><div class="kv-label">距到期剩余</div><div class="kv-val ' + ((p.dte_days != null && p.dte_days <= 60) ? "warn-txt" : "") + '">' + (p.dte_days != null ? p.dte_days + " 天" : "--") + '</div></div>' : '') +
               '</div>' +
-              (fc.sector_note ? '<div class="muted" style="margin-top: 6px;">近期消息：' + clean(fc.sector_note.slice(0, 68)) + (fc.sector_note.length > 68 ? "..." : "") + '</div>' : '') +
-              '<div class="row-between" style="margin-top: 10px;">' +
-              '<a href="https://www.tradingview.com/chart/?symbol=' + esc(sym) + '" target="_blank" rel="noopener">看日线图</a>' +
-              '<button type="button" class="btn" data-wl-act="remove_focus" data-sym="' + esc(sym) + '">剔除</button>' +
-              '</div></div>';
-          }).join("") : '<div class="muted">当前关注池为空，请在周末从下方强势科技链选入 3-5 只龙头</div>') +
-          '</div>' +
-          ((wl.storm_candidates || []).length ? '<div style="margin-top: 12px;"><span class="muted">周日待审备选：</span> ' + (wl.storm_candidates || []).map(function (cs) {
-            return '<button type="button" class="btn" style="margin-right: 6px;" data-wl-act="' + (weekend ? "add_focus" : "toggle_candidate") + '" data-sym="' + esc(cs) + '">' + esc(cs) + (weekend ? " 晋升主攻" : " 移出备选") + '</button>';
-          }).join("") + '</div>' : '') +
-          '<div id="wl-msg" class="muted" style="margin-top: 8px;"></div></section>');
-
-        // ── 漏斗第 3 层：科技五链选股池 + 大跌日抗跌龙头扫描 ──
-        var storm = s.storm || { active: false, leaders: [] };
-        var chains = s.chains || [];
-        h.push('<section class="panel"><div class="panel-head"><h2>科技五大赛道强弱排位（周日只从前两名赛道挑龙头）</h2>' +
-          '<span class="pill ' + (storm.active ? "pill-gold" : "") + '">' + (storm.active ? "大跌日抗跌扫描已激活" : "近20日超额强弱") + '</span></div>');
-
-        if (storm.active && storm.leaders && storm.leaders.length) {
-          h.push('<div class="banner banner-wait" style="margin-bottom: 12px;">' + clean(storm.reason || "") + '：' +
-            storm.leaders.map(function (st) { return esc(st.sym) + '（当日 ' + fmtS(st.chg_1d) + '%，跑赢SMH ' + fmtS(st.storm_alpha_1d) + '%）'; }).join(" | ") +
-            '</div>');
+              (p.alerts && p.alerts.length ? '<div class="banner ' + bCls + '" style="margin-top: 10px;">' + p.alerts.map(clean).join("；") + '</div>' : '') +
+              '<div class="row" style="margin-top: 10px;">' +
+              (isLeaps ? '<label for="upx-' + p.id + '" class="muted">更新期权现价</label><input id="upx-' + p.id + '" class="input" style="width: 120px;" type="number" min="0" step="0.01" value="' + esc(p.current_price) + '"><button type="button" class="btn" data-pos-upd="' + p.id + '">更新</button>' : '') +
+              '<button type="button" class="btn" data-pos-close-open="' + p.id + '">' + (isClosing ? "收起平仓栏" : "已在券商卖出 · 平仓结算") + '</button>' +
+              '</div>' +
+              (isClosing ? '<div class="ticket" style="margin-top: 10px;"><div class="form-grid">' +
+                '<div class="field"><label for="cl-px-' + p.id + '">实际卖出成交价</label><input id="cl-px-' + p.id + '" class="input" type="number" min="0" step="0.01" value="' + esc(livePx) + '"></div>' +
+                '<div class="field"><label for="cl-rsn-' + p.id + '">平仓原因</label><input id="cl-rsn-' + p.id + '" class="input" placeholder="如 跌破20日线止盈 / 触及硬止损"></div>' +
+                '<div class="field" style="justify-content: flex-end;"><button type="button" class="btn" data-pos-close-confirm="' + p.id + '">确认平仓并计入账本</button></div>' +
+                '</div></div>' : '') +
+              '</div>');
+          });
+          h.push('</div></section>');
         }
 
-        h.push('<div class="cards">');
-        chains.forEach(function (ch, idx) {
-          var isExp = expandedChainId === ch.id;
-          var pCls = ch.status === "主线领跑" ? "pill pill-up" : (ch.status === "相对抗跌" ? "pill pill-gold" : "pill");
-          h.push('<div class="card">' +
-            '<div class="row-between"><strong>' + (idx + 1) + '. ' + clean(ch.name) + '</strong><span class="' + pCls + '">' + clean(ch.status) + '</span></div>' +
-            '<div class="num muted" style="margin-top: 6px;">站上20日线 ' + ch.pct_above_ma20 + '% | 近20日均值 ' + fmtS(ch.avg_ret_20d, 1) + '%</div>' +
-            '<div class="num ' + ((ch.leader_chg_1d || 0) >= 0 ? "up" : "down") + '" style="margin-top: 4px;">领头羊 ' + esc(ch.leader) + '（当日 ' + fmtS(ch.leader_chg_1d) + '%）</div>' +
-            '<div style="margin-top: 10px;"><button type="button" class="btn" data-chain="' + esc(ch.id) + '" aria-pressed="' + (isExp ? "true" : "false") + '">' + (isExp ? "收起成分股" : "展开选股") + '</button></div>' +
+        // ── 第 3 块：本周 Top 3 主攻龙头（1 只首选建仓 + 2 只替补观察，直接算死怎么买） ──
+        var fCards = s.focus_cards || [];
+        if (!fCards.length && (wl.focus || []).length) {
+          fCards = (wl.focus || []).slice(0, 3).map(function (sym, idx) {
+            return { sym: sym, name: sym, order_plan: { rank: idx + 1, role_badge: idx === 0 ? "1号 · 首选建仓" : ((idx + 1) + "号 · 替补观察"), is_primary: idx === 0, verdict: "待同步买点与配额", verdict_tone: "wait", tool_label: "美股 1x 正股", entry_text: "--", size_text: "--", stop_ref: 0 } };
+          });
+        }
+        var defLeapsExp = new Date(Date.now() + 270 * 86400e3).toISOString().slice(0, 10);
+        var hasManualFilter = ((wl.pinned && wl.pinned.length) || (wl.excluded && wl.excluded.length));
+
+        h.push('<section class="panel"><div class="panel-head">' +
+          '<div><h2>本周 Top 3 主攻标的（只买 1 号首选，2-3 号替补不分散）</h2><div class="muted">' + clean(s.lock_banner || "") + '</div></div>' +
+          (hasManualFilter ? '<button type="button" class="btn" data-wl-act="reset_auto" data-sym="ALL">恢复系统自动选 Top 3</button>' : '') +
+          '</div><div class="cards">');
+
+        fCards.forEach(function (fc, idx) {
+          var sym = fc.sym;
+          var op = fc.order_plan || {};
+          var q = mv.equities[sym];
+          var px = q ? q.px : fc.px;
+          var chg = (q && q.chg_pct != null) ? q.chg_pct : fc.chg_1d;
+          var ext = fc.ext;
+          var vCls = op.verdict_tone === "go" ? "banner-go" : (op.verdict_tone === "stop" ? "banner-stop" : "banner-wait");
+          var rolePillCls = op.is_primary ? "pill-accent" : (op.is_held ? "pill-up" : "");
+          var isBuying = buyingSym === sym;
+          var pSym = fc.perp_sym;
+          var livePerp = pSym && mv.perps[pSym] ? mv.perps[pSym].px : null;
+          var perpTxt = "";
+          if (livePerp) {
+            perpTxt = sym === "SKHY"
+              ? ("韩股本尊24h合约 SKHYNIX " + fmt(livePerp, 0) + "（非美股1/10 ADS价）")
+              : ("24h合约参考 $" + fmt(livePerp, 2));
+          } else if (op.perp_ref) {
+            perpTxt = op.perp_ref;
+          }
+          var preQty = op.est_shares_whole >= 1 ? op.est_shares_whole : (op.est_shares_frac > 0 ? op.est_shares_frac : 1);
+
+          h.push('<div class="card" id="focus-card-' + esc(sym) + '">' +
+            '<div class="row-between"><strong>' + esc(sym) + ' ' + clean(fc.name || "") + '</strong>' +
+            '<span class="pill ' + rolePillCls + '">' + clean(op.role_badge || ((idx + 1) + "号")) + '</span></div>' +
+            '<div class="muted">' + clean(fc.chain_name || "核心科技") + (fc.alpha_20d != null ? (' | 近20日跑赢半导体 ' + fmtS(fc.alpha_20d, 1) + '%') : '') + '</div>' +
+            '<div class="row-between" style="margin-top: 6px;">' +
+            '<span class="card-price" id="fc-px-' + esc(sym) + '">$' + fmt(px) + '</span>' +
+            '<span class="num ' + ((chg || 0) >= 0 ? "up" : "down") + '" id="fc-chg-' + esc(sym) + '">日线 ' + fmtS(chg) + '%</span>' +
+            '</div>' +
+            (ext && ext.ext_px ? '<div class="num muted">' + clean(ext.ext_label) + ' $' + fmt(ext.ext_px) + '（' + fmtS(ext.ext_chg_pct) + '%）</div>' : '') +
+            (perpTxt ? '<div class="num muted" id="fc-perp-' + esc(sym) + '">' + clean(perpTxt) + '</div>' : '') +
+            '<div class="banner ' + vCls + '" style="margin-top: 10px;">' + clean(op.verdict || "") + '</div>' +
+            '<div class="list-rows" style="margin-top: 6px;">' +
+            '<div><span class="row-text"><span class="muted">指定工具：</span><strong>' + clean(op.tool_label || "美股 1x 正股") + '</strong></span></div>' +
+            '<div><span class="row-text"><span class="muted">触发买点：</span>' + clean(op.entry_text || fc.buy_zone || "--") + '</span></div>' +
+            '<div><span class="row-text"><span class="muted">买多少：</span>' + clean(op.size_text || "--") + '</span></div>' +
+            '<div><span class="row-text"><span class="muted">离场红线：</span>硬止损 <strong>$' + fmt(op.stop_ref || fc.stop_ref) + '</strong>' +
+            ((op.exit_ma20_ref || fc.exit_ma20_ref) ? (' | 破20日线 $' + fmt(op.exit_ma20_ref || fc.exit_ma20_ref) + ' 退潮') : '') + '</span></div>' +
+            (reg.gear_num === 4 && reg.leaps_allowed && fc.leaps_guide ? '<div><span class="row-text"><span class="muted">LEAPS选型：</span>' + clean(fc.leaps_guide) + '</span></div>' : '') +
+            '</div>' +
+            '<div class="row-between" style="margin-top: 10px;">' +
+            '<button type="button" class="btn" data-buy-toggle="' + esc(sym) + '">' + (isBuying ? "收起记账单" : "我已买入 · 登记持仓") + '</button>' +
+            '<div class="row">' +
+            '<a href="https://www.tradingview.com/chart/?symbol=' + esc(sym) + '" target="_blank" rel="noopener" style="min-height: 44px; display: inline-flex; align-items: center;">日线图</a>' +
+            '<button type="button" class="btn" data-wl-act="exclude_focus" data-sym="' + esc(sym) + '">换掉它</button>' +
+            '</div></div>' +
+            (isBuying ? (
+              '<form class="ticket stack" data-quick-buy-form="' + esc(sym) + '">' +
+              '<strong>登记 ' + esc(sym) + ' 买入持仓（保存后自动置顶盯止损）</strong>' +
+              '<div class="form-grid">' +
+              '<div class="field"><label for="qb-type-' + esc(sym) + '">买入工具</label><select id="qb-type-' + esc(sym) + '" class="input">' +
+              '<option value="STOCK_1X">美股 1x 无杠杆正股</option>' +
+              '<option value="LEAPS_CALL"' + (op.pos_type_default === "LEAPS_CALL" ? " selected" : "") + '>6-12月远期 LEAPS Call</option></select></div>' +
+              '<div class="field"><label for="qb-px-' + esc(sym) + '">成交单价（美元）</label><input id="qb-px-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(px || op.entry_px_ref || "") + '"></div>' +
+              '<div class="field"><label for="qb-qty-' + esc(sym) + '">数量（股数/期权张数）</label><input id="qb-qty-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(preQty) + '"></div>' +
+              '<div class="field"><label for="qb-stop-' + esc(sym) + '">硬止损价（美元）</label><input id="qb-stop-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(op.stop_ref || fc.stop_ref || "") + '"></div>' +
+              '<div class="field"><label for="qb-mode-' + esc(sym) + '">记账类型</label><select id="qb-mode-' + esc(sym) + '" class="input"><option value="LIVE">实盘（自动扣减美股现金账本）</option><option value="PAPER">纸面演练（不动账本）</option></select></div>' +
+              '<div class="field"><label for="qb-exp-' + esc(sym) + '">LEAPS到期日（正股免填）</label><input id="qb-exp-' + esc(sym) + '" class="input" type="date" value="' + esc(defLeapsExp) + '"></div>' +
+              '</div>' +
+              '<div class="row"><button type="submit" class="btn">确认保存持仓</button><span id="qb-msg-' + esc(sym) + '" class="muted"></span></div>' +
+              '</form>'
+            ) : '') +
             '</div>');
         });
-        h.push('</div>');
+        h.push('</div><div id="wl-msg" class="muted" style="margin-top: 8px;"></div></section>');
+
+        // ── 第 4 块（全部默认折叠收起的后台抽屉，平时绝不干扰视线） ──
+        var chains = s.chains || [];
+        var storm = s.storm || { active: false, leaders: [] };
+        var top2Names = chains.slice(0, 2).map(function (c) { return c.name; }).join("、") || "待同步";
+        h.push('<details class="panel fold"' + (expandedChainId ? " open" : "") + '>' +
+          '<summary>选股漏斗后台：科技 5 大赛道 22 只排位（当前领跑：' + clean(top2Names) + ' | 系统已自动选出上方 Top 3）</summary>' +
+          '<div class="stack" style="margin-top: 12px;">' +
+          (storm.active && storm.leaders && storm.leaders.length
+            ? '<div class="banner banner-wait">' + clean(storm.reason || "") + '：' + storm.leaders.map(function (st) { return esc(st.sym) + '（当日 ' + fmtS(st.chg_1d) + '%）'; }).join(" | ") + '</div>'
+            : '') +
+          '<div class="cards">' +
+          chains.map(function (ch, idx) {
+            var isExp = expandedChainId === ch.id;
+            var pCls = ch.status === "主线领跑" ? "pill pill-up" : (ch.status === "相对抗跌" ? "pill pill-gold" : "pill");
+            return '<div class="card">' +
+              '<div class="row-between"><strong>' + (idx + 1) + '. ' + clean(ch.name) + '</strong><span class="' + pCls + '">' + clean(ch.status) + '</span></div>' +
+              '<div class="num muted" style="margin-top: 6px;">站上20日线 ' + ch.pct_above_ma20 + '% | 近20日均值 ' + fmtS(ch.avg_ret_20d, 1) + '%</div>' +
+              '<div class="num ' + ((ch.leader_chg_1d || 0) >= 0 ? "up" : "down") + '" style="margin-top: 4px;">领头羊 ' + esc(ch.leader) + '（' + fmtS(ch.leader_chg_1d) + '%）</div>' +
+              '<div style="margin-top: 10px;"><button type="button" class="btn" data-chain="' + esc(ch.id) + '" aria-pressed="' + (isExp ? "true" : "false") + '">' + (isExp ? "收起成分股" : "查看成分股") + '</button></div>' +
+              '</div>';
+          }).join("") +
+          '</div>');
 
         var activeChain = chains.filter(function (c) { return c.id === expandedChainId; })[0];
         if (activeChain && activeChain.stocks && activeChain.stocks.length) {
-          h.push('<div class="ticket" style="margin-top: 12px;"><div class="row-between"><strong>' + clean(activeChain.name) + ' 成分股排位（按跑赢大盘幅度从强到弱）</strong><span class="muted">赛道1D均值 ' + fmtS(activeChain.avg_chg_1d) + '%</span></div><div class="list-rows" style="margin-top: 8px;">');
+          h.push('<div class="ticket"><div class="row-between"><strong>' + clean(activeChain.name) + ' 成分股强弱排位</strong><span class="muted">赛道当日均值 ' + fmtS(activeChain.avg_chg_1d) + '%</span></div><div class="list-rows" style="margin-top: 8px;">');
           activeChain.stocks.forEach(function (st) {
             var q = mv.equities[st.sym];
             var px = q ? q.px : st.px;
             var chg = (q && q.chg_pct != null) ? q.chg_pct : st.chg_1d;
             var inFocus = (wl.focus || []).indexOf(st.sym) >= 0;
             var inCand = (wl.storm_candidates || []).indexOf(st.sym) >= 0;
-            h.push('<div><span class="row-text"><strong>' + esc(st.sym) + '</strong> ' + clean(st.name) + (st.note ? ' <span class="muted">（' + clean(st.note) + '）</span>' : '') +
-              '<br><span class="num ' + (chg >= 0 ? "up" : "down") + '">现价 ' + fmt(px) + '（' + fmtS(chg) + '%）</span>' +
+            var canPromote = weekend || (wl.focus || []).length < 3;
+            h.push('<div><span class="row-text"><strong>' + esc(st.sym) + '</strong> ' + clean(st.name) +
+              (st.solo_crash ? ' <span class="pill pill-down">个股独立暴雷</span>' : '') +
+              '<br><span class="num ' + (chg >= 0 ? "up" : "down") + '">现价 $' + fmt(px) + '（' + fmtS(chg) + '%）</span>' +
               ' <span class="num muted">| 20日跑赢SMH ' + fmtS(st.alpha_20d, 1) + '% | ' + clean(st.trend_label || "") + '</span></span>' +
               '<span class="row">' +
-              '<a href="' + esc(st.tv_url) + '" target="_blank" rel="noopener">日线图</a>' +
               (inFocus
-                ? '<span class="pill pill-up">本周主攻</span>'
-                : (weekend
-                  ? '<button type="button" class="btn btn-primary" data-wl-act="add_focus" data-sym="' + esc(st.sym) + '">选入主攻</button>'
-                  : '<button type="button" class="btn" data-wl-act="toggle_candidate" data-sym="' + esc(st.sym) + '" aria-pressed="' + (inCand ? "true" : "false") + '">' + (inCand ? "已记周日备选" : "记入周日备选") + '</button>')) +
+                ? '<span class="pill pill-up">已在 Top 3</span>'
+                : (canPromote
+                  ? '<button type="button" class="btn" data-wl-act="pin_focus" data-sym="' + esc(st.sym) + '">选入 Top 3</button>'
+                  : '<button type="button" class="btn" data-wl-act="toggle_candidate" data-sym="' + esc(st.sym) + '" aria-pressed="' + (inCand ? "true" : "false") + '">' + (inCand ? "已记周日备选" : "记周日备选") + '</button>')) +
               '</span></div>');
           });
           h.push('</div></div>');
         }
         if (weekend) {
-          h.push('<form id="wl-add-form" class="row" style="margin-top: 12px;"><div class="field" style="flex: 1 1 180px;"><label for="wl-sym-in">周末补充新科技股代码</label><input id="wl-sym-in" class="input" placeholder="如 ARM / ANET"></div>' +
+          h.push('<form id="wl-add-form" class="row"><div class="field" style="flex: 1 1 180px;"><label for="wl-sym-in">周末补充新科技股代码</label><input id="wl-sym-in" class="input" placeholder="如 ARM / SNOW"></div>' +
             '<div class="field" style="flex: 1 1 180px;"><label for="wl-chain-in">归入赛道</label><select id="wl-chain-in" class="input">' +
             chains.map(function (c) { return '<option value="' + esc(c.id) + '">' + clean(c.name) + '</option>'; }).join("") +
-            '</select></div><button type="submit" class="btn btn-primary" style="align-self: flex-end;">加入并晋升</button></form>');
+            '</select></div><button type="submit" class="btn" style="align-self: flex-end;">加入选股池</button></form>');
         }
-        h.push('</section>');
+        h.push('</div></details>');
 
-        // ── 漏斗第 4 层：主战持仓护栏（美股 1x 正股 + 6-12月 LEAPS Call） ──
-        h.push('<section class="panel"><div class="panel-head"><h2>美股主战持仓护栏（1x 正股 + 6-12月远期 LEAPS）</h2>' +
-          '<span class="muted">已永久屏蔽 120 天内短期期权与一切 Put</span></div>');
-        if (opens.length) {
-          h.push('<div class="stack">');
-          opens.forEach(function (p) {
-            var isLeaps = p.pos_type === "LEAPS_CALL";
-            var bCls = p.severity === "stop" ? "banner-stop" : (p.severity === "warn" ? "banner-wait" : "banner-go");
-            var isClosing = closingPosId === p.id;
-            h.push('<div class="card">' +
-              '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.contract_label || "") + '</strong> ' +
-              '<span class="pill ' + (p.mode === "LIVE" ? "pill-accent" : "") + '">' + (p.mode === "LIVE" ? "实盘" : "纸面演练") + '</span></div>' +
-              '<div class="num ' + ((p.pnl_usd || 0) >= 0 ? "up" : "down") + '"><strong>' + fmtS(p.pnl_usd, 0) + ' USD（' + fmtS(p.pnl_pct, 1) + '%）</strong></div></div>' +
-              '<div class="ticket-grid">' +
-              '<div><div class="kv-label">买入单价</div><div class="kv-val">$' + fmt(p.entry_price) + '</div></div>' +
-              '<div><div class="kv-label">当前价格</div><div class="kv-val">$' + fmt(p.current_price) + '</div></div>' +
-              '<div><div class="kv-label">硬止损线</div><div class="kv-val bad-txt">$' + fmt(p.stop_price) + '</div></div>' +
-              '<div><div class="kv-label">数量 / 市值</div><div class="kv-val">' + fmt(p.qty, isLeaps ? 0 : 2) + (isLeaps ? " 张" : " 股") + ' / $' + fmt(p.market_usd, 0) + '</div></div>' +
-              (p.ma20_px ? '<div><div class="kv-label">正股20日线</div><div class="kv-val">$' + fmt(p.ma20_px) + '</div></div>' : '') +
-              (isLeaps ? '<div><div class="kv-label">剩余到期天数</div><div class="kv-val ' + ((p.dte_days != null && p.dte_days <= 60) ? "warn-txt" : "") + '">' + (p.dte_days != null ? p.dte_days + " 天" : "--") + '</div></div>' : '') +
-              '</div>' +
-              (p.alerts && p.alerts.length ? '<div class="banner ' + bCls + '" style="margin-top: 10px;">' + p.alerts.map(clean).join("；") + '</div>' : '') +
-              '<div class="row" style="margin-top: 10px;">' +
-              (isLeaps ? '<label for="upx-' + p.id + '" class="muted">更新LEAPS现价</label><input id="upx-' + p.id + '" class="input" style="width: 120px;" type="number" min="0" step="0.01" value="' + esc(p.current_price) + '"><button type="button" class="btn" data-pos-upd="' + p.id + '">刷新护栏</button>' : '') +
-              '<button type="button" class="btn' + (p.severity === "stop" ? " btn-primary" : "") + '" data-pos-close-open="' + p.id + '">' + (isClosing ? "收起平仓栏" : "平仓结算") + '</button>' +
-              '</div>' +
-              (isClosing ? '<div class="ticket" style="margin-top: 10px;"><div class="form-grid">' +
-                '<div class="field"><label for="cl-px-' + p.id + '">平仓成交价（美元）</label><input id="cl-px-' + p.id + '" class="input" type="number" min="0" step="0.01" value="' + esc(p.current_price) + '"></div>' +
-                '<div class="field"><label for="cl-rsn-' + p.id + '">平仓原因</label><input id="cl-rsn-' + p.id + '" class="input" placeholder="如 跌破20日线退潮止盈 / 触及硬止损 / 剩60天移仓"></div>' +
-                '<div class="field" style="justify-content: flex-end;"><button type="button" class="btn btn-primary" data-pos-close-confirm="' + p.id + '">确认平仓并更新账本</button></div>' +
-                '</div></div>' : '') +
-              '</div>');
-          });
-          h.push('</div>');
-        } else {
-          h.push('<p>当前美股空仓。第 2 档只分批买 1x 抗跌正股（总上限 20%）；第 3 档站上 20 日线加到 60%；第 4 档主升浪有了纯利润再配 6-12 月 LEAPS Call。</p>');
-        }
-
-        var wlSyms = (wl.focus && wl.focus.length) ? wl.focus : ["NVDA", "SKHY", "MU", "SNDK", "ANT"];
-        var defLeapsExp = new Date(Date.now() + 270 * 86400e3).toISOString().slice(0, 10);
-        var realProfit = Number(cap.active_profit_pool_usd || 0);
-        h.push('<details class="fold" style="margin-top: 12px;"><summary>登记新美股持仓（1x 正股 / 6-12月远期 LEAPS Call）</summary><div>' +
-          (realProfit <= 0 ? '<div class="banner banner-wait" style="margin-top: 8px;">当前活跃纯利润为 $0：1x 正股可录「实盘」，LEAPS 期权绝不动用本金（目前仅开放「纸面演练」）</div>' : '') +
-          '<form id="pos-open-form" class="stack" style="margin-top: 12px;"><div class="form-grid">' +
-          '<div class="field"><label for="po-sym">股票代码</label><select id="po-sym" class="input">' +
-          wlSyms.map(function (sym) { return '<option value="' + esc(sym) + '">' + esc(sym) + '</option>'; }).join("") + '</select></div>' +
-          '<div class="field"><label for="po-type">持仓类型</label><select id="po-type" class="input">' +
-          '<option value="STOCK_1X">1x 无杠杆龙头正股（底仓）</option>' +
-          '<option value="LEAPS_CALL">6-12月远期实值 LEAPS Call（DTE≥120天）</option></select></div>' +
-          '<div class="field"><label for="po-mode">记账模式</label><select id="po-mode" class="input">' +
-          '<option value="LIVE">实盘持仓（自动同步美股账本）</option>' +
-          '<option value="PAPER">纸面演练（不动实盘账本）</option></select></div>' +
-          '<div class="field"><label for="po-lbl">合约/批次备注</label><input id="po-lbl" class="input" placeholder="如 1x深跌底仓 或 2027-09 600C"></div>' +
-          '<div class="field"><label for="po-exp">LEAPS 到期日（正股不用管）</label><input id="po-exp" class="input" type="date" value="' + esc(defLeapsExp) + '"></div>' +
-          '<div class="field"><label for="po-qty">数量（股数 / 期权张数）</label><input id="po-qty" class="input" type="number" min="0.01" step="0.01" value="1"></div>' +
-          '<div class="field"><label for="po-px">买入成交单价（美元）</label><input id="po-px" class="input" type="number" min="0.01" step="0.01" placeholder="正股填股价，期权填权利金"></div>' +
-          '<div class="field"><label for="po-stop">预设硬止损价（可留空自动按规则设）</label><input id="po-stop" class="input" type="number" min="0.01" step="0.01" placeholder="正股默认-10%，LEAPS默认-35%"></div>' +
-          '<div class="field" style="justify-content: flex-end;"><button type="submit" class="btn btn-primary" id="po-submit">确认建仓并开启护栏</button></div>' +
-          '</div><div id="po-msg" class="muted"></div></form></div></details></section>');
-
-        // ── 漏斗第 5 层：辅助沙盒（币安低频永续 <= 5,000 U · 每周<=2笔日线波段或周末对冲） ──
-        var daily = sheets.daily || null;
-        h.push('<section class="panel"><div class="panel-head"><h2>辅助沙盒：币安低频永续（封顶 5,000 U | 每周限 ≤ 2 笔日线波段或对冲）</h2>' +
-          '<span class="pill ' + (psb.blocked_today ? "pill-down" : "pill-up") + '">' + (psb.blocked_today ? "今日停开新仓" : "低频可用") + '</span></div>' +
+        // 折叠后台 2：币安低频永续算单器与手动补录持仓（彻底移除重复的 5 张实时跳价墙）
+        var allOpenableSyms = ((wl.focus || []).concat(perpKeys())).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+        h.push('<details class="panel fold"><summary>辅助工具箱：币安低频永续算单器 & 手动补录持仓（沙盒状态：' + (psb.blocked_today ? "暂停新开多单" : "低频可用") + '）</summary>' +
+          '<div class="stack" style="margin-top: 12px;">' +
           '<div class="banner ' + (psb.blocked_today ? "banner-stop" : "banner-go") + '">' + clean(psb.verdict || "") + '</div>' +
-          (psb.over_cap_u > 0 ? '<div class="banner banner-wait" style="margin-top: 8px;">沙盒资金已超 5,000 U 封顶线：请将超出的 ' + fmt(psb.over_cap_u, 0) + ' U 提现转入美股主账户，加密所不留大资金</div>' : '') +
-          '<div class="cards" style="margin-top: 12px;">');
-        perpKeys().forEach(function (k) {
-          var c = CONTRACTS[k] || { name: k };
-          h.push('<div class="card"><div class="row-between"><strong>' + esc(k) + '</strong><span class="muted">' + esc(c.name || "") + '</span></div>' +
-            '<div class="card-price" id="pp-' + k + '">--</div>' +
-            '<div class="muted" id="ps-' + k + '">连接中</div>' +
-            (c.us ? '<div id="pe-' + k + '" class="num">美股正股 --</div>' : '<div class="muted">韩股本尊合约（非美股 1/10 ADS SKHY）</div>') +
-            (c.binance ? '<a href="https://www.binance.com/zh-CN/futures/' + esc(c.binance) + '" target="_blank" rel="noopener">币安原图</a>' : '') +
-            '</div>');
-        });
-        h.push('</div>');
-
-        // 折叠 1：低频逐仓定损算单器
-        h.push('<details class="fold" style="margin-top: 12px;"><summary>低频波段 / 夜盘对冲逐仓定损算单器（严禁用全仓 Cross）</summary><div>' +
-          '<div class="form-grid" style="margin-top: 12px;">' +
-          '<div class="field"><label for="mc-sym">合约</label><select id="mc-sym" class="input">' +
-          perpKeys().map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + '</option>'; }).join("") + '</select></div>' +
-          '<div class="field"><label for="mc-dir">方向</label><select id="mc-dir" class="input"><option value="LONG">顺势做多（日线波段）</option><option value="SHORT">临时做空（仅限夜盘/事件对冲正股）</option></select></div>' +
+          (psb.over_cap_u > 0 ? '<div class="banner banner-wait">币安沙盒已超 5,000 U 封顶线：请将超出的 ' + fmt(psb.over_cap_u, 0) + ' U 提现转入美股主账户</div>' : '') +
+          '<div><strong>1. 币安逐仓（2x-3x）定损算单器</strong>' +
+          '<div class="form-grid" style="margin-top: 8px;">' +
+          '<div class="field"><label for="mc-sym">永续合约</label><select id="mc-sym" class="input">' +
+          perpKeys().map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + '（' + esc((CONTRACTS[k] && CONTRACTS[k].name) || k) + '）</option>'; }).join("") + '</select></div>' +
+          '<div class="field"><label for="mc-dir">方向</label><select id="mc-dir" class="input"><option value="LONG">顺势做多（日线波段）</option><option value="SHORT">临时做空（夜盘/周末对冲正股）</option></select></div>' +
           '<div class="field"><label for="mc-lev">逐仓杠杆（上限 3x）</label><input id="mc-lev" class="input" type="number" min="1" max="5" step="1" value="3"></div>' +
           '<div class="field"><label for="mc-entry">计划入场价</label><input id="mc-entry" class="input" type="number" step="0.01"></div>' +
           '<div class="field"><label for="mc-stop">硬止损价</label><input id="mc-stop" class="input" type="number" step="0.01"></div>' +
-          '<div class="field"><label for="mc-risk">本笔最大允许亏损 U（默认 1% 沙盒）</label><input id="mc-risk" class="input" type="number" step="1" value="' + Math.max(10, Math.round((cap.perp_equity_u || 3000) * 0.01)) + '"></div>' +
+          '<div class="field"><label for="mc-risk">本笔允许最大亏损 U（1% 沙盒）</label><input id="mc-risk" class="input" type="number" step="1" value="' + Math.max(10, Math.round((cap.perp_equity_u || 3000) * 0.01)) + '"></div>' +
           '</div><div id="mc-out" class="ticket-grid"></div>' +
-          '<div id="mc-verdict" class="banner banner-wait" style="margin-top: 12px;">填入入场价与硬止损价，自动反推下单数量与强平安全垫</div></div></details>');
-
-        // 折叠 2：今日 15:10 消息面与风控日历参考（降级为情报参考，不再在首屏诱导刷四档短线）
-        if (daily || sheets.weekly) {
-          var wk = sheets.weekly || {};
-          h.push('<details class="fold" style="margin-top: 8px;"><summary>查看本周宏观事件日历与 15:10 情报摘要</summary><div><div class="list-rows" style="margin-top: 8px;">' +
-            ((wk.events || []).map(function (e) {
-              return '<div><span class="row-text">' + clean(e.when + "：" + e.reason) + '</span>' + (e.flatten ? '<span class="pill pill-gold">短线规避</span>' : '') + '</div>';
-            }).join("")) +
-            ((daily && daily.picks ? daily.picks : []).map(function (pk) {
-              return '<div><span class="row-text"><strong>' + clean(pk.label) + '</strong>：' + clean(pk.reason) + '</span></div>';
-            }).join("")) +
-            '</div></div></details>');
-        }
-        h.push('</section>');
+          '<div id="mc-verdict" class="banner banner-wait" style="margin-top: 10px;">填入入场价与硬止损价，自动反推下单数量与强平距离</div></div>' +
+          '<div style="border-top: 1px solid var(--border); padding-top: 12px;"><strong>2. 手动补录其他持仓（美股正股 / LEAPS / 币安逐仓永续）</strong>' +
+          '<form id="pos-open-form" class="stack" style="margin-top: 8px;"><div class="form-grid">' +
+          '<div class="field"><label for="po-type">持仓类型</label><select id="po-type" class="input">' +
+          '<option value="STOCK_1X">美股 1x 无杠杆正股</option>' +
+          '<option value="LEAPS_CALL">美股 6-12月远期 LEAPS Call</option>' +
+          '<option value="PERP_ISOLATED">币安 2x-3x 逐仓永续合约</option></select></div>' +
+          '<div class="field"><label for="po-sym">代码（美股或合约）</label><input id="po-sym" class="input" list="po-sym-list" value="' + esc(allOpenableSyms[0] || "ANET") + '">' +
+          '<datalist id="po-sym-list">' + allOpenableSyms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + '</datalist></div>' +
+          '<div class="field"><label for="po-dir">方向（仅永续对冲可选做空）</label><select id="po-dir" class="input"><option value="LONG">做多（正股/LEAPS/永续多单）</option><option value="SHORT">做空（仅限币安永续对冲单）</option></select></div>' +
+          '<div class="field"><label for="po-px">开仓均价</label><input id="po-px" class="input" type="number" min="0.01" step="0.01" placeholder="成交单价"></div>' +
+          '<div class="field"><label for="po-qty">数量（股/张/合约份数）</label><input id="po-qty" class="input" type="number" min="0.01" step="0.01" value="1"></div>' +
+          '<div class="field"><label for="po-stop">硬止损价</label><input id="po-stop" class="input" type="number" min="0.01" step="0.01" placeholder="必填或留空按默认设"></div>' +
+          '<div class="field"><label for="po-mode">记账模式</label><select id="po-mode" class="input"><option value="LIVE">实盘（联动账本）</option><option value="PAPER">纸面演练</option></select></div>' +
+          '<div class="field"><label for="po-exp">LEAPS到期日（非期权免填）</label><input id="po-exp" class="input" type="date" value="' + esc(defLeapsExp) + '"></div>' +
+          '<div class="field" style="justify-content: flex-end;"><button type="submit" class="btn" id="po-submit">保存并纳入顶部持仓盯盘</button></div>' +
+          '</div><div id="po-msg" class="muted"></div></form></div>' +
+          '</div></details>');
 
         $("tab-main").innerHTML = h.join("");
         bindMain();
@@ -884,6 +946,52 @@
       }
 
       function bindMain() {
+        var ctaBtn = $("tonight-cta-btn");
+        if (ctaBtn) {
+          ctaBtn.addEventListener("click", function () {
+            var cType = ctaBtn.getAttribute("data-cta");
+            var cSym = ctaBtn.getAttribute("data-sym");
+            if (cType === "quick_checkin") {
+              quickCheckIn(ctaBtn.getAttribute("data-tag") || "按规则空仓持币");
+            } else if (cType === "goto_ratchet") {
+              ratchetConfirming = true;
+              switchTab("journal");
+            } else if (cType === "focus_positions") {
+              var pEl = $("positions-panel");
+              if (pEl && pEl.scrollIntoView) pEl.scrollIntoView({ behavior: "smooth" });
+            } else if (cType === "prefill_buy" && cSym) {
+              buyingSym = cSym;
+              renderMain();
+              var fcEl = $("focus-card-" + cSym);
+              if (fcEl && fcEl.scrollIntoView) fcEl.scrollIntoView({ behavior: "smooth" });
+            }
+          });
+        }
+        document.querySelectorAll("[data-buy-toggle]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var sym = b.getAttribute("data-buy-toggle");
+            buyingSym = buyingSym === sym ? null : sym;
+            renderMain();
+          });
+        });
+        document.querySelectorAll("[data-quick-buy-form]").forEach(function (fm) {
+          fm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            var sym = fm.getAttribute("data-quick-buy-form");
+            var payload = {
+              action: "open",
+              sym: sym,
+              pos_type: $("qb-type-" + sym).value,
+              direction: "LONG",
+              mode: $("qb-mode-" + sym).value,
+              expiry_date: $("qb-exp-" + sym).value,
+              qty: Number($("qb-qty-" + sym).value || 0),
+              entry_price: Number($("qb-px-" + sym).value || 0),
+              stop_price: $("qb-stop-" + sym).value ? Number($("qb-stop-" + sym).value) : null
+            };
+            submitPositionMutation(payload, "qb-msg-" + sym);
+          });
+        });
         document.querySelectorAll("[data-chain]").forEach(function (b) {
           b.addEventListener("click", function () {
             var cid = b.getAttribute("data-chain");
@@ -909,10 +1017,10 @@
                 .then(function (res) {
                   if (!res.ok) { setText("wl-msg", res.d.error || "添加失败", "bad-txt"); return; }
                   state = res.d;
-                  mutateWhitelistAction("add_focus", sym, cid);
+                  mutateWhitelistAction("pin_focus", sym, cid);
                 });
             } else {
-              mutateWhitelistAction("add_focus", sym, cid);
+              mutateWhitelistAction("pin_focus", sym, cid);
             }
           });
         }
@@ -922,10 +1030,10 @@
             ev.preventDefault();
             var payload = {
               action: "open",
-              sym: $("po-sym").value,
+              sym: ($("po-sym").value || "").toUpperCase().trim(),
               pos_type: $("po-type").value,
+              direction: $("po-dir").value,
               mode: $("po-mode").value,
-              contract_label: $("po-lbl").value,
               expiry_date: $("po-exp").value,
               qty: Number($("po-qty").value || 0),
               entry_price: Number($("po-px").value || 0),
@@ -958,10 +1066,11 @@
               exit_reason: ($("cl-rsn-" + pid) && $("cl-rsn-" + pid).value) || "按规则平仓"
             }, null);
           });
-        }
-        );
+        });
         var sel = $("mc-sym");
         if (sel) {
+          var initP = marketView().perps[sel.value];
+          if (initP && !$("mc-entry").value) $("mc-entry").value = initP.px;
           sel.addEventListener("change", function () {
             var p = marketView().perps[sel.value];
             if (p) $("mc-entry").value = p.px;
@@ -998,34 +1107,81 @@
         var psb = strategyData().perp_sandbox || {};
         if (psb.blocked_today && isLong) { vd.className = "banner banner-stop"; vd.textContent = "今日沙盒暂停开新多单：" + (psb.verdict || ""); }
         else if (lev > 3) { vd.className = "banner banner-stop"; vd.textContent = "杠杆超过 3x 上限，请调回 2x-3x 逐仓"; }
-        else if (dist / entry * 100 >= liqPct * 0.8) { vd.className = "banner banner-stop"; vd.textContent = "止损距太近强平线，请降杠杆"; }
-        else { vd.className = "banner banner-go"; vd.textContent = "逐仓 " + lev + "x 合规：务必先设硬止损，再挂入场单"; }
+        else if (dist / entry * 100 >= liqPct * 0.8) { vd.className = "banner banner-stop"; vd.textContent = "止损距强平线太近，请降杠杆"; }
+        else { vd.className = "banner banner-go"; vd.textContent = "逐仓 " + lev + "x 合规：务必同秒挂好硬止损，成交后可在下方第 2 栏登记盯盘"; }
       }
 
       function tickMainPrices() {
         var mv = marketView();
         var s = strategyData();
-        var now = Date.now();
-        perpKeys().forEach(function (k) {
-          var p = mv.perps[k];
-          if (p) {
-            setText("pp-" + k, fmt(p.px));
-            var age = p.t ? Math.round((now - p.t) / 1000) : null;
-            setText("ps-" + k, p.src + (age != null ? " " + age + "秒前" : "") + (p.stale ? "（" + (mv.snapTs || "") + "）" : ""));
-          } else {
-            setText("pp-" + k, "--");
-            setText("ps-" + k, isLocalMac ? "合约未连接" : "开梯子连实时合约流");
+        (s.focus_cards || []).forEach(function (fc) {
+          var sym = fc.sym;
+          var q = mv.equities[sym];
+          if (q && q.px) {
+            setText("fc-px-" + sym, "$" + fmt(q.px));
+            if (q.chg_pct != null) setText("fc-chg-" + sym, "日线 " + fmtS(q.chg_pct) + "%", "num " + (q.chg_pct >= 0 ? "up" : "down"));
           }
-          var c = CONTRACTS[k];
-          if (c && c.us) {
-            var q = mv.equities[c.us];
-            if (q) setText("pe-" + k, "美股 " + fmt(q.px) + " " + fmtS(q.chg_pct) + "%", "num " + (q.chg_pct >= 0 ? "up" : "down"));
+          var pSym = fc.perp_sym;
+          if (pSym && mv.perps[pSym] && mv.perps[pSym].px) {
+            var txt = sym === "SKHY"
+              ? ("韩股本尊24h合约 SKHYNIX " + fmt(mv.perps[pSym].px, 0) + "（非美股1/10 ADS价）")
+              : ("24h合约参考 $" + fmt(mv.perps[pSym].px, 2));
+            setText("fc-perp-" + sym, txt);
           }
+        });
+        var opens = (s.positions && s.positions.open) || [];
+        opens.forEach(function (p) {
+          if (p.pos_type === "STOCK_1X" && mv.equities[p.sym]) setText("pos-px-" + p.id, "$" + fmt(mv.equities[p.sym].px));
+          else if (p.pos_type === "PERP_ISOLATED" && mv.perps[p.sym]) setText("pos-px-" + p.id, "$" + fmt(mv.perps[p.sym].px));
         });
         renderHeader(mv, s.regime || {});
       }
 
-      // ───────── 白名单与美股持仓双端同步操作 ─────────
+      // ───────── 白名单、持仓与一键打卡双端同步 ─────────
+      function quickCheckIn(tag) {
+        var btn = $("tonight-cta-btn");
+        if (btn) btn.disabled = true;
+        setText("tonight-msg", "打卡中...");
+        var s = strategyData();
+        var cap = s.capital || {};
+        var checks = {};
+        CHECKS.forEach(function (c) { checks[c[0]] = true; });
+        var p = {
+          action_tag: tag || "按规则空仓持币",
+          checks: checks,
+          equity_us: cap.us_total_usd || null,
+          equity_perp: cap.perp_equity_u || null,
+          perp_pnl_u: null,
+          note: "主控台一键守纪打卡"
+        };
+        if (isLocalMac) {
+          fetch("/api/v4/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) })
+            .then(function (r) { return r.json(); })
+            .then(function (st) { state = st; renderMain(); })
+            .catch(function () { if (btn) btn.disabled = false; setText("tonight-msg", "打卡失败", "bad-txt"); });
+          return;
+        }
+        var mv = marketView();
+        var now = bjNow();
+        var item = {
+          v: 4, id: Date.now(), created_at: bjIso(now).slice(0, 16).replace("T", " "), date: bjIso(now).slice(0, 10),
+          source: "mobile", action_tag: p.action_tag, checks: checks, compliance: true,
+          equity_us: p.equity_us, equity_perp: p.equity_perp, perp_pnl_u: null, note: p.note,
+          snapshot: {
+            sheet_date: bjToday(), verdict: (s.regime && s.regime.gear_title) || "", defcon: (s.regime && s.regime.crisis_note) || "常态",
+            vix: mv.vix ? mv.vix.px : null, smh_chg: mv.equities.SMH ? Math.round(mv.equities.SMH.chg_pct * 100) / 100 : null
+          }
+        };
+        ghPut(function (ud) {
+          ud.journals = ud.journals || [];
+          ud.journals.unshift(item);
+        }, "sync(mobile v5): quick checkin").then(function (ud) {
+          state.journals = ud.journals;
+          cacheState();
+          renderMain();
+        }).catch(function () { if (btn) btn.disabled = false; setText("tonight-msg", "同步失败", "bad-txt"); });
+      }
+
       function mutateWhitelistAction(act, sym, chainId) {
         setText("wl-msg", "处理中...");
         var body = { action: act, sym: sym, chain_id: chainId || "compute" };
@@ -1036,40 +1192,63 @@
               if (!res.ok) { setText("wl-msg", res.d.error || "操作被拒绝", "bad-txt"); return; }
               state = res.d;
               renderMain();
-              setText("wl-msg", "已更新并同步双端", "ok-txt");
+              setText("wl-msg", "已更新 Top 3 并同步双端", "ok-txt");
             })
             .catch(function () { setText("wl-msg", "网络错误，请重试", "bad-txt"); });
           return;
         }
         var weekend = bjIsWeekend();
         var sUp = String(sym || "").toUpperCase().trim();
-        if ((act === "add_focus" || act === "add_universe") && !weekend) {
-          setText("wl-msg", "周中纪律锁（周一至周五）：盘中禁临时加股晋升", "bad-txt");
-          return;
-        }
         ghPut(function (ud) {
-          var wl = ud.whitelist || { week_of: bjToday(), max_focus: 5, focus: ["NVDA", "SKHY", "MU", "SNDK", "ANT"], storm_candidates: [] };
+          var wl = ud.whitelist || { week_of: bjToday(), max_focus: 3, auto_mode: true, focus: [], pinned: [], excluded: [], storm_candidates: [] };
           wl.focus = wl.focus || [];
+          wl.pinned = wl.pinned || [];
+          wl.excluded = wl.excluded || [];
           wl.storm_candidates = wl.storm_candidates || [];
-          if (act === "remove_focus") wl.focus = wl.focus.filter(function (x) { return x !== sUp; });
-          else if (act === "toggle_candidate") {
+          if (act === "reset_auto") {
+            wl.pinned = [];
+            wl.excluded = [];
+          } else if (act === "exclude_focus" || act === "remove_focus") {
+            wl.focus = wl.focus.filter(function (x) { return x !== sUp; });
+            wl.pinned = wl.pinned.filter(function (x) { return x !== sUp; });
+            if (wl.excluded.indexOf(sUp) < 0) wl.excluded.unshift(sUp);
+            if (ud.strategy && ud.strategy.chains) {
+              var allSt = [];
+              ud.strategy.chains.forEach(function (c) { (c.stocks || []).forEach(function (st) { allSt.push(st); }); });
+              allSt.sort(function (a, b) { return (b.rs_score || 0) - (a.rs_score || 0); });
+              for (var i = 0; i < allSt.length && wl.focus.length < 3; i++) {
+                var cand = allSt[i].sym;
+                if (wl.focus.indexOf(cand) < 0 && wl.excluded.indexOf(cand) < 0 && !allSt[i].solo_crash) wl.focus.push(cand);
+              }
+              if (ud.strategy.focus_cards) {
+                var stMap = {};
+                allSt.forEach(function (x) { stMap[x.sym] = x; });
+                ud.strategy.focus_cards = wl.focus.map(function (fSym, idx) {
+                  var base = stMap[fSym] || { sym: fSym, name: fSym };
+                  base.order_plan = base.order_plan || { rank: idx + 1, role_badge: idx === 0 ? "1号 · 首选建仓" : ((idx + 1) + "号 · 替补观察"), is_primary: idx === 0, verdict: "待电脑端重算完整配额", verdict_tone: "wait", tool_label: "美股 1x 正股" };
+                  return base;
+                });
+              }
+            }
+          } else if (act === "toggle_candidate") {
             if (wl.storm_candidates.indexOf(sUp) >= 0) wl.storm_candidates = wl.storm_candidates.filter(function (x) { return x !== sUp; });
             else wl.storm_candidates.unshift(sUp);
-          } else if (act === "add_focus") {
-            if (wl.focus.length >= 5 && wl.focus.indexOf(sUp) < 0) throw new Error("MAX_5");
-            if (wl.focus.indexOf(sUp) < 0) wl.focus.push(sUp);
-            wl.storm_candidates = wl.storm_candidates.filter(function (x) { return x !== sUp; });
+          } else if (act === "pin_focus" || act === "add_focus") {
+            if (!weekend && wl.focus.length >= 3) throw new Error("LOCK_3");
+            wl.excluded = wl.excluded.filter(function (x) { return x !== sUp; });
+            wl.pinned = [sUp].concat(wl.pinned.filter(function (x) { return x !== sUp; })).slice(0, 3);
+            wl.focus = [sUp].concat(wl.focus.filter(function (x) { return x !== sUp; })).slice(0, 3);
           }
           ud.whitelist = wl;
           if (ud.strategy) ud.strategy.whitelist = wl;
         }, "sync(mobile v5): whitelist").then(function (ud) {
           state.whitelist = ud.whitelist;
-          if (state.strategy) state.strategy.whitelist = ud.whitelist;
+          if (state.strategy) state.strategy = ud.strategy;
           cacheState();
           renderMain();
           setText("wl-msg", "已同步至私有云仓", "ok-txt");
         }).catch(function (e) {
-          setText("wl-msg", String(e && e.message) === "MAX_5" ? "主攻上限 5 只，请先剔除再添加" : "同步失败", "bad-txt");
+          setText("wl-msg", String(e && e.message) === "LOCK_3" ? "周中 3 席已满，请先换掉走弱股再选入" : "同步失败", "bad-txt");
         });
       }
 
@@ -1081,6 +1260,7 @@
             .then(function (res) {
               if (!res.ok) { if (msgId) setText(msgId, res.d.error || "操作被拦截", "bad-txt"); else window.alert(res.d.error || "操作失败"); return; }
               closingPosId = null;
+              buyingSym = null;
               state = res.d;
               renderMain();
               if (msgId) setText(msgId, "已保存并同步双端", "ok-txt");
@@ -1091,12 +1271,12 @@
         var s = strategyData();
         var profit = Number((s.capital && s.capital.active_profit_pool_usd) || 0);
         if (payload.action === "open") {
-          if (!(payload.entry_price > 0 && payload.qty > 0)) { setText(msgId, "价格与数量须大于 0", "bad-txt"); return; }
-          if (/put/i.test(payload.contract_label || "")) { setText(msgId, "永久禁止买入 Put", "bad-txt"); return; }
+          if (!(payload.entry_price > 0 && payload.qty > 0)) { if (msgId) setText(msgId, "价格与数量须大于 0", "bad-txt"); return; }
+          if (/put/i.test(payload.contract_label || "")) { if (msgId) setText(msgId, "永久禁止买入 Put", "bad-txt"); return; }
           if (payload.pos_type === "LEAPS_CALL") {
             var dte = Math.round((Date.parse(payload.expiry_date) - Date.now()) / 86400e3);
-            if (!(dte >= 120)) { setText(msgId, "已淘汰短期期权，LEAPS 到期日须不少于 120 天", "bad-txt"); return; }
-            if (payload.mode === "LIVE" && profit <= 0) { setText(msgId, "活跃纯利润为 $0，严禁动用本金买期权", "bad-txt"); return; }
+            if (!(dte >= 120)) { if (msgId) setText(msgId, "LEAPS 到期日须不少于 120 天", "bad-txt"); return; }
+            if (payload.mode === "LIVE" && profit <= 0) { if (msgId) setText(msgId, "活跃纯利润为 $0，严禁动用本金买期权", "bad-txt"); return; }
           }
         }
         ghPut(function (ud) {
@@ -1104,10 +1284,12 @@
           pos.open = pos.open || [];
           pos.closed = pos.closed || [];
           if (payload.action === "open") {
-            var defStop = payload.pos_type === "LEAPS_CALL" ? payload.entry_price * 0.65 : payload.entry_price * 0.90;
+            var isShortP = payload.pos_type === "PERP_ISOLATED" && payload.direction === "SHORT";
+            var defStop = payload.pos_type === "LEAPS_CALL" ? payload.entry_price * 0.65 : (payload.pos_type === "PERP_ISOLATED" ? (isShortP ? payload.entry_price * 1.05 : payload.entry_price * 0.95) : payload.entry_price * 0.90);
+            var defLbl = payload.pos_type === "LEAPS_CALL" ? (payload.expiry_date + " LEAPS Call") : (payload.pos_type === "PERP_ISOLATED" ? ("币安逐仓" + (isShortP ? "空单对冲" : "波段多单")) : "1x 龙头正股");
             pos.open.unshift({
-              id: Date.now(), sym: payload.sym, pos_type: payload.pos_type, mode: payload.mode,
-              contract_label: payload.contract_label || (payload.pos_type === "LEAPS_CALL" ? payload.expiry_date + " LEAPS Call" : "1x 龙头正股"),
+              id: Date.now(), sym: payload.sym, pos_type: payload.pos_type, direction: payload.direction || "LONG", mode: payload.mode,
+              contract_label: payload.contract_label || defLbl,
               entry_date: etParts().date, expiry_date: payload.pos_type === "LEAPS_CALL" ? payload.expiry_date : "",
               qty: payload.qty, entry_price: payload.entry_price, current_price: payload.entry_price,
               stop_price: Math.round((payload.stop_price || defStop) * 100) / 100
@@ -1118,10 +1300,11 @@
             var tgt = pos.open.filter(function (p) { return p.id === payload.id; })[0];
             if (tgt) {
               var mult = tgt.pos_type === "LEAPS_CALL" ? 100 : 1;
+              var isSh = tgt.pos_type === "PERP_ISOLATED" && tgt.direction === "SHORT";
               tgt.exit_price = payload.exit_price;
               tgt.close_date = etParts().date;
-              tgt.pnl_usd = Math.round((payload.exit_price - tgt.entry_price) * tgt.qty * mult * 100) / 100;
-              tgt.pnl_pct = Math.round((payload.exit_price / tgt.entry_price - 1) * 1000) / 10;
+              tgt.pnl_usd = Math.round((isSh ? (tgt.entry_price - payload.exit_price) : (payload.exit_price - tgt.entry_price)) * tgt.qty * mult * 100) / 100;
+              tgt.pnl_pct = Math.round(((isSh ? (tgt.entry_price / payload.exit_price) : (payload.exit_price / tgt.entry_price)) - 1) * 1000) / 10;
               tgt.exit_reason = payload.exit_reason;
               pos.open = pos.open.filter(function (p) { return p.id !== payload.id; });
               pos.closed.unshift(tgt);
@@ -1129,17 +1312,17 @@
           }
           ud.us_positions = pos;
           if (ud.strategy) ud.strategy.positions = pos;
-        }, "sync(mobile v5): us positions").then(function (ud) {
+        }, "sync(mobile v5): positions").then(function (ud) {
           closingPosId = null;
+          buyingSym = null;
           state.us_positions = ud.us_positions;
           if (state.strategy) state.strategy.positions = ud.us_positions;
           cacheState();
           renderMain();
-          if (msgId) setText(msgId, "已同步至私有云仓", "ok-txt");
         }).catch(function () { if (msgId) setText(msgId, "同步失败", "bad-txt"); });
       }
 
-      // ═════════════════════════ 页签 2：复盘与账本 ═════════════════════════
+      // ═════════════════════════ 页签 2：复盘与账本（去重极简版） ═════════════════════════
       function journals() { return (state && state.journals) || []; }
 
       function renderJournal() {
@@ -1149,72 +1332,81 @@
         var cap = s.capital || {};
         var rm = s.roadmap || {};
         var fa = (state && state.fee_audit) || {};
+        var pos = s.positions || { open: [], closed: [] };
+        var closedList = pos.closed || [];
+        var checkedToday = isTodayCheckedIn();
         var h = [];
 
-        // 1) 两本账与退潮 40% 锁利棘轮
-        h.push('<section class="panel"><div class="panel-head"><h2>两本账防火墙与退潮 40% 锁利棘轮</h2><span class="muted">美股主账户($)滚大钱 | 币安沙盒(U)封顶 5,000 U</span></div>' +
+        // 1) 我的两本账（唯一余额入口；退潮锁利按钮仅在真有待锁利润 >=$50 时出现，不再摆灰色死按钮）
+        h.push('<section class="panel"><div class="panel-head"><h2>我的两本账与永久安全底座</h2><span class="muted">美股主账户滚大钱 | 币安沙盒封顶 5,000 U</span></div>' +
           '<div class="cards">' +
-          '<div class="card"><div class="kv-label">折算总净值</div><div class="kv-val">$' + fmt(cap.total_net_usd, 0) + '</div><div class="muted num">约 ' + fmt(rm.current_net_wan, 2) + ' 万 RMB（汇率 ' + fmt(rm.fx || 6.67, 2) + '）</div></div>' +
-          '<div class="card"><div class="kv-label">美股主账户（正股+LEAPS）</div><div class="kv-val">$' + fmt(cap.us_total_usd, 0) + '</div>' +
-          '<div class="muted num">生息现金 $' + fmt(cap.us_cash_bond_usd, 0) + ' | 1x正股 $' + fmt(cap.us_stock_pos_usd, 0) + (cap.us_leaps_pos_usd > 0 ? (' | LEAPS $' + fmt(cap.us_leaps_pos_usd, 0)) : '') + '</div></div>' +
-          '<div class="card"><div class="kv-label">币安辅助沙盒（封顶 5,000 U）</div><div class="kv-val">' + fmt(cap.perp_equity_u, 0) + ' U</div>' +
-          '<div class="muted num">本月手续费 ' + (fa.has_csv ? (fmt(fa.month_fee_u, 1) + ' / 50 U（' + fa.month_trades + ' 笔）') : '--') + '</div></div>' +
-          '<div class="card"><div class="kv-label">永久安全底座（只升不降）</div><div class="kv-val">$' + fmt(cap.safety_floor_usd, 0) + '</div>' +
-          '<div class="muted num">已投本金 $' + fmt(cap.invested_principal_usd, 0) + ' + 退潮焊入 $' + fmt(cap.locked_profit_floor_usd, 0) + '</div></div>' +
+          '<div class="card"><div class="kv-label">折算总净值</div><div class="kv-val">$' + fmt(cap.total_net_usd, 0) + '</div><div class="muted num">约 ' + fmt(rm.current_net_wan, 2) + ' 万 RMB</div></div>' +
+          '<div class="card"><div class="kv-label">美股主账户</div><div class="kv-val">$' + fmt(cap.us_total_usd, 0) + '</div>' +
+          '<div class="muted num">生息现金 $' + fmt(cap.us_cash_bond_usd, 0) + ' | 正股 $' + fmt(cap.us_stock_pos_usd, 0) + (cap.us_leaps_pos_usd > 0 ? (' | LEAPS $' + fmt(cap.us_leaps_pos_usd, 0)) : '') + '</div></div>' +
+          '<div class="card"><div class="kv-label">币安沙盒（上限 5,000 U）</div><div class="kv-val">' + fmt(cap.perp_equity_u, 0) + ' U</div>' +
+          '<div class="muted num">当月手续费 ' + (fa.has_csv ? (fmt(fa.month_fee_u, 1) + ' / 50 U（' + fa.month_trades + ' 笔）') : '--') + '</div></div>' +
+          '<div class="card"><div class="kv-label">安全底座 / 活跃纯利润</div><div class="kv-val">$' + fmt(cap.safety_floor_usd, 0) + ' / <span class="' + (cap.active_profit_pool_usd > 0 ? "up" : "") + '">$' + fmt(cap.active_profit_pool_usd, 0) + '</span></div>' +
+          '<div class="muted num">本金 $' + fmt(cap.invested_principal_usd, 0) + ' + 已焊死利润 $' + fmt(cap.locked_profit_floor_usd, 0) + '</div></div>' +
           '</div>' +
-          '<div class="row-between" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">' +
-          '<div><strong>活跃纯利润池（唯一允许买 LEAPS 的钱）：$' + fmt(cap.active_profit_pool_usd, 0) + '</strong><div class="muted">' + clean(cap.ratchet_status_text || "") + '</div></div>' +
-          '<div class="row">' +
-          (ratchetConfirming
-            ? '<button type="button" class="btn btn-primary" id="ratchet-confirm-btn">确认永久焊入 40%（$' + fmt(cap.ratchet_lock_preview_usd, 0) + '）</button><button type="button" class="btn" id="ratchet-cancel-btn">取消</button>'
-            : '<button type="button" class="btn' + (cap.ratchet_ready ? " btn-primary" : "") + '" id="ratchet-btn"' + (cap.ratchet_can_settle ? "" : " disabled") + '>退潮结算锁利 40%</button>') +
-          '<span id="ratchet-msg" class="muted"></span></div></div>' +
-          '<details class="fold" style="margin-top: 12px;"><summary>更新两本账真实余额与登记月度入金</summary><div>' +
+          (cap.ratchet_can_settle ? (
+            '<div class="ticket row-between" style="margin-top: 12px;">' +
+            '<div><strong>检测到可锁定波段新增纯利润 $' + fmt(cap.unsettled_wave_profit_usd, 0) + '</strong><div class="muted">' + clean(cap.ratchet_status_text || "") + '</div></div>' +
+            '<div class="row">' +
+            (ratchetConfirming
+              ? '<button type="button" class="btn btn-primary" id="ratchet-confirm-btn">确认永久焊入 40%（$' + fmt(cap.ratchet_lock_preview_usd, 0) + '）</button><button type="button" class="btn" id="ratchet-cancel-btn">取消</button>'
+              : '<button type="button" class="btn" id="ratchet-btn">退潮结算锁利 40%</button>') +
+            '<span id="ratchet-msg" class="muted"></span></div></div>'
+          ) : '<div class="muted" style="margin-top: 10px;">活跃纯利润池 $' + fmt(cap.active_profit_pool_usd, 0) + '（只有超出安全底座的纯利润才允许在第 4 档买 LEAPS；波段退潮破 20 日线时系统自动弹出 40% 锁利按钮）</div>') +
+          '<details class="fold" style="margin-top: 10px;"><summary>校准账户余额 / 登记每月新增本金</summary><div>' +
           '<form id="ledger-form" class="stack" style="margin-top: 12px;"><div class="form-grid">' +
           '<div class="field"><label for="lg-m">当前第几个月（1-51）</label><input id="lg-m" class="input" type="number" min="1" max="51" step="1" value="' + esc(rm.current_month_idx || 1) + '"></div>' +
           '<div class="field"><label for="lg-prin">累计已投入总本金（美元）</label><input id="lg-prin" class="input" type="number" min="100" step="100" value="' + esc(cap.invested_principal_usd) + '"></div>' +
           '<div class="field"><label for="lg-cash">美股生息现金/短债（美元）</label><input id="lg-cash" class="input" type="number" min="0" step="10" value="' + esc(cap.us_cash_bond_usd) + '"></div>' +
           '<div class="field"><label for="lg-stock">美股 1x 正股市值（美元）</label><input id="lg-stock" class="input" type="number" min="0" step="10" value="' + esc(cap.us_stock_pos_usd) + '"></div>' +
-          '<div class="field"><label for="lg-opt">美股 LEAPS 持仓市值（美元）</label><input id="lg-opt" class="input" type="number" min="0" step="10" value="' + esc(cap.us_leaps_pos_usd || 0) + '"></div>' +
-          '<div class="field"><label for="lg-perp">币安沙盒净值（U，封顶 5000）</label><input id="lg-perp" class="input" type="number" min="0" step="10" value="' + esc(cap.perp_equity_u) + '"></div>' +
-          '</div><div class="row"><button type="submit" class="btn btn-primary" id="lg-submit">保存账本并同步</button><span id="lg-msg" class="muted"></span></div></form>' +
+          '<div class="field"><label for="lg-opt">美股 LEAPS 市值（美元）</label><input id="lg-opt" class="input" type="number" min="0" step="10" value="' + esc(cap.us_leaps_pos_usd || 0) + '"></div>' +
+          '<div class="field"><label for="lg-perp">币安沙盒净值（U，上限 5000）</label><input id="lg-perp" class="input" type="number" min="0" step="10" value="' + esc(cap.perp_equity_u) + '"></div>' +
+          '</div><div class="row"><button type="submit" class="btn" id="lg-submit">保存账本并同步</button><span id="lg-msg" class="muted"></span></div></form>' +
           '</div></details></section>');
 
-        // 2) 30 秒收盘打卡
-        h.push('<section class="panel"><div class="panel-head"><h2>每日 30 秒知行打卡</h2><span class="muted">' + bjToday() + ' | 当前 ' + clean(reg.gear_title || "") + '</span></div>' +
+        // 2) 极简复盘打卡（砍掉重复余额输入与 5 个累赘勾选项：选 1 个标签 + 选填 1 句复盘直接保存）
+        h.push('<section class="panel"><div class="panel-head"><h2>每日纪律打卡</h2>' +
+          '<span class="pill ' + (checkedToday ? "pill-up" : "") + '">' + (checkedToday ? (bjToday() + " 今日已打卡") : (bjToday() + " 待打卡")) + '</span></div>' +
           '<form id="j-form" class="stack">' +
-          '<div><div class="field-label">今天实际怎么做的</div><div class="row" style="margin-top: 8px;">' +
+          '<div><div class="field-label">点选今日实际行为（1 秒完成）</div><div class="row" style="margin-top: 8px;">' +
           ACTION_TAGS.map(function (t, i) { return '<button type="button" class="btn tag-btn" aria-pressed="' + (i === 0 ? "true" : "false") + '" data-tag="' + esc(t) + '">' + esc(t) + '</button>'; }).join("") +
           '</div></div>' +
-          '<div class="row">' + CHECKS.map(function (c) { return '<label class="check-lbl"><input type="checkbox" checked data-check="' + c[0] + '"> <span>' + c[1] + '</span></label>'; }).join("") + '</div>' +
-          '<div class="form-grid">' +
-          '<div class="field"><label for="j-us">美股账户总净值（美元）</label><input id="j-us" class="input" type="number" step="1" value="' + esc(cap.us_total_usd || "") + '"></div>' +
-          '<div class="field"><label for="j-perp">币安沙盒净值（U）</label><input id="j-perp" class="input" type="number" step="1" value="' + esc(cap.perp_equity_u || "") + '"></div>' +
-          '<div class="field"><label for="j-pnl">今日永续盈亏（U，没做留空）</label><input id="j-pnl" class="input" type="number" step="0.1" placeholder="没做留空即可"></div>' +
-          '</div>' +
-          '<div class="field"><label for="j-note">一句话手记（选填）</label><textarea id="j-note" class="input" placeholder="今天最值得记的一句复盘"></textarea></div>' +
+          '<div class="field"><label for="j-note">补充一句复盘手记（选填，不写直接点保存）</label><input id="j-note" class="input" placeholder="如：忍住没在暴跌日接飞刀 / 按计划挂单"></div>' +
           '<div class="row-between"><div class="row"><button type="submit" class="btn btn-primary" id="j-submit">保存打卡</button><span id="j-msg" class="muted"></span></div>' +
           '<button type="button" class="btn" id="audit-btn">复制 AI 审计包</button></div>' +
           '</form></section>');
 
-        // 3) 最近打卡与变形统计
+        // 3) 已平仓战绩（若有）+ 近 14 天纪律记录
         var js = journals();
         var v4js = js.filter(function (j) { return j.v === 4; });
         var cutoff = new Date(Date.now() + 8 * 3600e3 - 14 * 86400e3).toISOString().slice(0, 10);
         var recent = v4js.filter(function (j) { return (j.date || "") >= cutoff; });
         var compRate = recent.length ? Math.round(recent.filter(function (j) { return j.compliance; }).length / recent.length * 100) : null;
 
-        h.push('<section class="panel"><div class="panel-head"><h2>近 14 天执行纪律（合规率 ' + (compRate == null ? "--" : compRate + "%") + '）</h2><span class="muted">写回 Obsidian 交易复盘笔记.md</span></div>' +
+        if (closedList.length) {
+          h.push('<section class="panel"><div class="panel-head"><h2>已平仓实盘与演练流水</h2><span class="muted">最近 ' + Math.min(closedList.length, 10) + ' 笔</span></div><div class="list-rows">' +
+            closedList.slice(0, 10).map(function (c) {
+              return '<div><span class="row-text"><strong>' + esc(c.sym) + ' ' + clean(c.contract_label || "") + '</strong>（' + esc(c.entry_date || "") + ' -> ' + esc(c.close_date || "") + '）' +
+                '<br><span class="muted">$' + fmt(c.entry_price) + ' -> $' + fmt(c.exit_price) + ' | ' + clean(c.exit_reason || "") + '</span></span>' +
+                '<span class="pill ' + ((c.pnl_usd || 0) >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(c.pnl_usd, 0) + ' USD（' + fmtS(c.pnl_pct, 1) + '%）</span></div>';
+            }).join("") + '</div></section>');
+        }
+
+        h.push('<section class="panel"><div class="panel-head"><h2>近 14 天执行纪律（守纪率 ' + (compRate == null ? "--" : compRate + "%") + '）</h2><span class="muted">自动同步至 Obsidian 交易复盘笔记.md</span></div>' +
           '<div class="list-rows">' +
           (js.slice(0, 8).length ? js.slice(0, 8).map(function (j) {
-            return '<div><span class="row-text"><strong>' + clean(j.created_at) + ' ' + clean(j.action_tag || j.review_type || "") + '</strong>' +
-              (j.note ? '<br><span class="muted">' + clean(j.note) + '</span>' : '') + '</span>' +
+            return '<div><span class="row-text"><strong>' + clean(j.created_at) + ' | ' + clean(j.action_tag || j.review_type || "") + '</strong>' +
+              (j.note && j.note !== "主控台一键守纪打卡" ? '<br><span class="muted">' + clean(j.note) + '</span>' : '') + '</span>' +
               (j.v === 4 ? '<span class="pill ' + (j.compliance ? "pill-up" : "pill-down") + '">' + (j.compliance ? "守纪" : "变形") + '</span>' : '') + '</div>';
           }).join("") : '<div><span class="muted">暂无打卡记录</span></div>') +
           '</div></section>');
 
-        // 4) 折叠抽屉 A：51个月阶梯本金参照轨（默认折叠，绝不霸屏）
-        h.push('<details class="panel fold"><summary>查看 51 个月阶梯本金长期复利参照轨（126万本金 -> 保底 / 进阶 / 北极星）</summary><div>' +
+        // 4) 折叠抽屉：51个月阶梯本金长期复利参照轨
+        h.push('<details class="panel fold"><summary>长期坐标：51 个月阶梯本金复利参照轨（只看纪律，绝不赶进度加杠杆）</summary><div>' +
           '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(rm.anti_chase_law || "") + '</div>' +
           '<div class="cards" style="margin-top: 12px;">' +
           (rm.milestones || []).filter(function (m) { return m.m >= 12; }).map(function (m) {
@@ -1227,13 +1419,6 @@
               '<div><span class="muted">年化 261% 北极星</span><span class="num">' + fmt(m.north261_wan, 0) + ' 万</span></div>' +
               '</div></div>';
           }).join("") + '</div></div></details>');
-
-        // 5) 折叠抽屉 B：三级火箭一页速查（30秒看懂整套体系）
-        h.push('<details class="panel fold"><summary>三级火箭打法一页速查（30 秒看懂，无需厚说明书）</summary><div><div class="list-rows" style="margin-top: 8px;">' +
-          '<div><span class="row-text"><strong>第 1 级（熊市与初升段 | 攒底仓）：美元生息现金 + 1x 科技龙头正股</strong><br>第 1 档空头期 100% 拿现金吃利息；第 2 档 SMH 深跌过 -20%/-30% 时最多动用 10%/20% 资金买抗跌龙头 1x 正股；第 3 档 SMH 站上 20 日线提仓到 60%，赚出第一批安全利润垫。</span></div>' +
-          '<div><span class="row-text"><strong>第 2 级（主升浪确认 | 十倍放大器）：6-12 个月远期实值 LEAPS Call（Delta 0.70-0.80）</strong><br>淘汰时间损耗极重的 21 天短期期权与机械定投。只有进入第 4 档（SMH 与 QQQ 双双站稳 50 日线且 VIX 低于 22）且账户有正股赚出的活跃纯利润时，才用纯利润在龙头回踩 20 日线时买 6-12 月 LEAPS Call，拿住整季主升浪；跌破 20 日线退潮时平掉并把新增纯利润的 40% 永久焊入安全底座。</span></div>' +
-          '<div><span class="row-text"><strong>第 3 级（战术小沙盒 | 封顶 5,000 U）：币安 2x-3x 逐仓永续</strong><br>永不随总资金扩大，超 5,000 U 部分提现转美股。彻底戒除日内刷单（月手续费超 50 U 立即停手），每周最多做 1-2 笔日线波段，或在周末/夜盘突发黑天鹅美股休市时对冲正股。</span></div>' +
-          '</div></div></details>');
 
         $("tab-journal").innerHTML = h.join("");
         bindJournal();
@@ -1328,14 +1513,18 @@
 
       function saveJournal() {
         var tagBtn = document.querySelector('.tag-btn[aria-pressed="true"]');
+        var chosenTag = tagBtn ? tagBtn.getAttribute("data-tag") : ACTION_TAGS[0];
+        var isGood = !!GOOD_TAGS[chosenTag];
+        var s = strategyData();
+        var cap = s.capital || {};
         var checks = {};
-        document.querySelectorAll("[data-check]").forEach(function (c) { checks[c.getAttribute("data-check")] = c.checked; });
+        CHECKS.forEach(function (c) { checks[c[0]] = isGood; });
         var p = {
-          action_tag: tagBtn ? tagBtn.getAttribute("data-tag") : ACTION_TAGS[0],
+          action_tag: chosenTag,
           checks: checks,
-          equity_us: $("j-us").value,
-          equity_perp: $("j-perp").value,
-          perp_pnl_u: $("j-pnl").value,
+          equity_us: cap.us_total_usd || null,
+          equity_perp: cap.perp_equity_u || null,
+          perp_pnl_u: null,
           note: $("j-note").value
         };
         var btn = $("j-submit");
@@ -1348,15 +1537,13 @@
             .catch(function () { btn.disabled = false; setText("j-msg", "保存失败", "bad-txt"); });
           return;
         }
-        var s = strategyData();
         var mv = marketView();
         var now = bjNow();
-        var num = function (x) { return x === "" || x == null || isNaN(Number(x)) ? null : Math.round(Number(x) * 100) / 100; };
         var item = {
           v: 4, id: Date.now(), created_at: bjIso(now).slice(0, 16).replace("T", " "), date: bjIso(now).slice(0, 10),
           source: "mobile", action_tag: p.action_tag, checks: p.checks,
-          compliance: !!GOOD_TAGS[p.action_tag] && Object.keys(p.checks).every(function (k) { return p.checks[k] !== false; }),
-          equity_us: num(p.equity_us), equity_perp: num(p.equity_perp), perp_pnl_u: num(p.perp_pnl_u),
+          compliance: isGood,
+          equity_us: p.equity_us, equity_perp: p.equity_perp, perp_pnl_u: null,
           note: (p.note || "").trim().slice(0, 1000),
           snapshot: {
             sheet_date: bjToday(), verdict: (s.regime && s.regime.gear_title) || "", defcon: (s.regime && s.regime.crisis_note) || "常态",
@@ -1366,14 +1553,8 @@
         ghPut(function (ud) {
           ud.journals = ud.journals || [];
           ud.journals.unshift(item);
-          if (item.equity_perp) ud.equity = item.equity_perp;
-          ud.plan = ud.plan || {};
-          if (item.equity_us != null) ud.plan.us_stock_equity_usd = item.equity_us;
-          if (item.equity_perp) ud.plan.perp_equity_usd = item.equity_perp;
         }, "sync(mobile v5): journal").then(function (ud) {
           state.journals = ud.journals;
-          state.equity = ud.equity;
-          state.plan = ud.plan;
           cacheState();
           renderJournal();
           setText("j-msg", "已同步至私有云仓", "ok-txt");
@@ -1386,20 +1567,27 @@
         var cap = s.capital || {};
         var wl = (state && state.whitelist) || s.whitelist || {};
         var js = journals().slice(0, 30);
+        var closed = (s.positions && s.positions.closed) ? s.positions.closed.slice(0, 15) : [];
         var lines = [
           "# 三级火箭交易系统 AI 审计包",
           "生成时间（北京）：" + bjIso(bjNow()).replace("T", " "),
           "",
           "## 核心武器与纪律底座",
-          "- 第 1 级（底仓）：美元生息现金 + 1x 科技真龙头正股（第2档深跌上限20%，第3档站上MA20提至60%）。",
-          "- 第 2 级（主升放大器）：6-12 个月实值 LEAPS Call（DTE≥120天，仅第4档主升浪且只准用活跃纯利润开仓；已淘汰21天短期期权与Put）。",
-          "- 第 3 级（辅助沙盒）：币安 2x-3x 逐仓永续（封顶 5,000 U，每周≤2笔日线波段或对冲，月手续费≤50 U 熔断，禁日内刷单）。",
+          "- 第 1 级（底仓）：美元生息现金 + 1x 科技真龙头正股（第2档深跌上限10%/20%，第3档站上MA20提至60%，集中只买1号首选）。",
+          "- 第 2 级（主升放大器）：6-12 个月实值 LEAPS Call（DTE≥120天，仅第4档主升浪且只准用活跃纯利润开仓；淘汰短期期权与Put）。",
+          "- 第 3 级（辅助沙盒）：币安 2x-3x 逐仓永续（封顶 5,000 U，每周≤2笔日线波段或夜盘对冲，月手续费>50 U 熔断，禁日内刷单）。",
+          "- 风险分离：大盘急杀（SMH≤-3.5%/QQQ≤-3%/VIX≥35）当日不接刀，等次日企稳再买1x正股；VIX≥25只锁杠杆不锁正股；个股独立暴雷（≤-7%且跑输大盘）直接剔除换股不抄底。",
           "- 退潮棘轮：主升浪 0% 抽水；跌破 20 日线退潮将新增纯利润的 40% 永久焊入安全底座。",
           "",
           "## 当前状态",
-          "- 市场档位：" + (reg.gear_title || "") + (reg.crisis_note ? " | " + reg.crisis_note : ""),
-          "- 本周白名单：" + ((wl.focus || []).join("、") || "无"),
+          "- 今晚动作：" + ((reg.tonight && reg.tonight.headline) || reg.gear_title || ""),
+          "- 本周 Top 3：" + ((wl.focus || []).join("、") || "无"),
           "- 两本账：总净值 $" + (cap.total_net_usd || 0) + "（美股生息现金 $" + (cap.us_cash_bond_usd || 0) + " + 正股 $" + (cap.us_stock_pos_usd || 0) + " + LEAPS $" + (cap.us_leaps_pos_usd || 0) + " + 永续沙盒 " + (cap.perp_equity_u || 0) + "U）| 安全底座 $" + (cap.safety_floor_usd || 0) + " | 活跃纯利润 $" + (cap.active_profit_pool_usd || 0),
+          "",
+          "## 最近平仓流水（JSON）",
+          "```json",
+          JSON.stringify(closed, null, 1),
+          "```",
           "",
           "## 最近 30 条知行打卡（JSON）",
           "```json",
@@ -1407,7 +1595,7 @@
           "```",
           "",
           "## 请你审计",
-          "1. 找出违背三级火箭分工的操作（如日内高频刷永续、逆势抄底弱势股、未破均线早卖或跌破止损死扛）。",
+          "1. 找出违背三级火箭分工的操作（如日内高频刷永续、抄底独立暴雷股、未破均线早卖或跌破止损死扛）。",
           "2. 给出下周最多 3 条可执行修正建议，严禁建议放大本金风险或使用短期末日期权。"
         ];
         var txt = lines.join("\n");
