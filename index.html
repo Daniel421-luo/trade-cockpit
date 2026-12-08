@@ -734,9 +734,7 @@
             var isPerp = p.pos_type === "PERP_ISOLATED";
             var bCls = p.severity === "stop" ? "banner-stop" : (p.severity === "warn" ? "banner-wait" : "banner-go");
             var isClosing = closingPosId === p.id;
-            var livePx = p.current_price;
-            if (p.pos_type === "STOCK_1X" && mv.equities[p.sym]) livePx = mv.equities[p.sym].px;
-            else if (isPerp && mv.perps[p.sym]) livePx = mv.perps[p.sym].px;
+            var livePx = posLivePrice(p, mv);
             var mult = isLeaps ? 100 : 1;
             var isShort = isPerp && p.direction === "SHORT";
             var pnlUsd = isShort ? (p.entry_price - livePx) * p.qty * mult : (livePx - p.entry_price) * p.qty * mult;
@@ -1113,6 +1111,20 @@
         else { vd.className = "banner banner-go"; vd.textContent = "逐仓 " + lev + "x 合规：务必同秒挂好硬止损，成交后可在下方第 2 栏登记盯盘"; }
       }
 
+      function posLivePrice(p, mv) {
+        if (p.pos_type === "STOCK_1X" && mv.equities[p.sym] && mv.equities[p.sym].px) {
+          var q = mv.equities[p.sym];
+          var sr = Number(p.split_ratio || 1);
+          var sd = String(p.split_date || "");
+          if (sr > 1 && ((q.session_date && sd && q.session_date < sd) || q.px < Number(p.entry_price || 0) * 0.35)) {
+            return Number(p.current_price || (q.px * sr));
+          }
+          return q.px;
+        }
+        if (p.pos_type === "PERP_ISOLATED" && mv.perps[p.sym] && mv.perps[p.sym].px) return mv.perps[p.sym].px;
+        return Number(p.current_price || p.entry_price || 0);
+      }
+
       function tickMainPrices() {
         var mv = marketView();
         var s = strategyData();
@@ -1133,8 +1145,8 @@
         });
         var opens = (s.positions && s.positions.open) || [];
         opens.forEach(function (p) {
-          if (p.pos_type === "STOCK_1X" && mv.equities[p.sym]) setText("pos-px-" + p.id, "$" + fmt(mv.equities[p.sym].px));
-          else if (p.pos_type === "PERP_ISOLATED" && mv.perps[p.sym]) setText("pos-px-" + p.id, "$" + fmt(mv.perps[p.sym].px));
+          var lp = posLivePrice(p, mv);
+          if (lp > 0) setText("pos-px-" + p.id, "$" + fmt(lp));
         });
         renderHeader(mv, s.regime || {});
       }
