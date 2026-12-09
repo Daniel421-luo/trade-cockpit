@@ -37,10 +37,10 @@
       --green-soft: rgba(36, 214, 144, 0.15);
       --red: #FF6B75;
       --red-soft: rgba(255, 107, 117, 0.16);
-      --up: var(--green);
-      --up-soft: var(--green-soft);
-      --down: var(--red);
-      --down-soft: var(--red-soft);
+      --up: var(--red);
+      --up-soft: var(--red-soft);
+      --down: var(--green);
+      --down-soft: var(--green-soft);
       --clear: rgba(11, 15, 23, 0);
       --radius: 8px;
       --gap: 16px;
@@ -48,12 +48,6 @@
       --font-num: "DIN Alternate", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
     }
 
-    body.cn-scheme {
-      --up: var(--red);
-      --up-soft: var(--red-soft);
-      --down: var(--green);
-      --down-soft: var(--green-soft);
-    }
 
     *, *::before, *::after { box-sizing: border-box; }
 
@@ -439,7 +433,6 @@
         <span id="pill-gear" class="pill">市场档位</span>
         <span id="pill-feed" class="pill">行情连接中</span>
         <button type="button" id="refresh-btn" class="btn">刷新</button>
-        <button type="button" id="scheme-btn" class="btn">红涨绿跌</button>
         <button type="button" id="bark-btn" class="btn" hidden>Bark 推送开</button>
         <button type="button" id="pair-tok-btn" class="btn" hidden>复制手机口令</button>
         <button type="button" id="pair-btn" class="btn" hidden>复制解锁链接</button>
@@ -495,7 +488,6 @@
         return "";
       }
 
-      if (localStorage.getItem("tc_cn_scheme") === "1") document.body.classList.add("cn-scheme");
       (function () {
         var urlTok = "";
         if (location.hash && location.hash.indexOf("key=") >= 0) urlTok = extractToken(location.hash);
@@ -1938,15 +1930,6 @@
           }
         });
       }
-
-      var schemeBtn = $("scheme-btn");
-      schemeBtn.textContent = document.body.classList.contains("cn-scheme") ? "绿涨红跌" : "红涨绿跌";
-      schemeBtn.addEventListener("click", function () {
-        document.body.classList.toggle("cn-scheme");
-        var cn = document.body.classList.contains("cn-scheme");
-        localStorage.setItem("tc_cn_scheme", cn ? "1" : "0");
-        schemeBtn.textContent = cn ? "绿涨红跌" : "红涨绿跌";
-      });
 
       function boot() {
         CONTRACTS = (state && state.contracts) || seed.contracts || CONTRACTS;
