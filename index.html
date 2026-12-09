@@ -438,6 +438,7 @@
       <div class="row">
         <span id="pill-gear" class="pill">市场档位</span>
         <span id="pill-feed" class="pill">行情连接中</span>
+        <button type="button" id="refresh-btn" class="btn">刷新</button>
         <button type="button" id="scheme-btn" class="btn">红涨绿跌</button>
         <button type="button" id="bark-btn" class="btn" hidden>Bark 推送开</button>
         <button type="button" id="pair-tok-btn" class="btn" hidden>复制手机口令</button>
@@ -1908,6 +1909,35 @@
       document.querySelectorAll(".tab-btn").forEach(function (b) {
         b.addEventListener("click", function () { switchTab(b.getAttribute("data-tab")); });
       });
+
+      var refreshBtn = $("refresh-btn");
+      if (refreshBtn) {
+        refreshBtn.addEventListener("click", function () {
+          if (refreshBtn.disabled) return;
+          refreshBtn.disabled = true;
+          refreshBtn.textContent = "刷新中...";
+          var done = function (ok) {
+            refreshBtn.disabled = false;
+            refreshBtn.textContent = ok ? "已刷新" : "刷新失败";
+            setTimeout(function () { refreshBtn.textContent = "刷新"; }, 1500);
+          };
+          if (isLocalMac) {
+            fetch("/api/v4/state?ts=" + Date.now(), { cache: "no-store" })
+              .then(function (r) { return r.json(); })
+              .then(function (d) { state = d; return pollMac(); })
+              .then(function () { switchTab(activeTab); done(true); })
+              .catch(function () { done(false); });
+          } else {
+            var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
+            var pCloud = tok ? ghGet(tok).then(function (res) { state = fromCloud(res.data); cacheState(); }).catch(function () {}) : Promise.resolve();
+            Promise.all([pCloud, pullTencent().catch(function () {})]).then(function () {
+              switchTab(activeTab);
+              tickMainPrices();
+              done(true);
+            }).catch(function () { done(false); });
+          }
+        });
+      }
 
       var schemeBtn = $("scheme-btn");
       schemeBtn.textContent = document.body.classList.contains("cn-scheme") ? "绿涨红跌" : "红涨绿跌";
