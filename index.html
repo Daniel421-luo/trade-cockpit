@@ -1318,12 +1318,15 @@
           if (payload.action === "open") {
             var isShortP = payload.pos_type === "PERP_ISOLATED" && payload.direction === "SHORT";
             var defStop = payload.pos_type === "LEAPS_CALL" ? payload.entry_price * 0.65 : (payload.pos_type === "PERP_ISOLATED" ? (isShortP ? payload.entry_price * 1.05 : payload.entry_price * 0.95) : payload.entry_price * 0.90);
-            var defLbl = payload.pos_type === "LEAPS_CALL" ? (payload.expiry_date + " LEAPS Call") : (payload.pos_type === "PERP_ISOLATED" ? ("币安逐仓" + (isShortP ? "空单对冲" : "波段多单")) : "1x 龙头正股");
+            var defLbl = payload.pos_type === "LEAPS_CALL" ? (payload.expiry_date + " 深度实值Call") : (payload.pos_type === "PERP_ISOLATED" ? ("币安逐仓" + (isShortP ? "空单对冲" : "波段多单")) : "1x 主攻正股");
+            var mvNow = marketView();
+            var undPx = (mvNow.equities[payload.sym] && mvNow.equities[payload.sym].px) ? mvNow.equities[payload.sym].px : payload.entry_price;
             pos.open.unshift({
               id: Date.now(), sym: payload.sym, pos_type: payload.pos_type, direction: payload.direction || "LONG", mode: payload.mode,
               contract_label: payload.contract_label || defLbl,
               entry_date: etParts().date, expiry_date: payload.pos_type === "LEAPS_CALL" ? payload.expiry_date : "",
               qty: payload.qty, entry_price: payload.entry_price, current_price: payload.entry_price,
+              underlying_entry_px: undPx, underlying_peak_px: undPx, option_anchor_px: undPx,
               stop_price: Math.round((payload.stop_price || defStop) * 100) / 100
             });
           } else if (payload.action === "update_price") {
