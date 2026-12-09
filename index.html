@@ -793,6 +793,43 @@
           '<button type="button" class="btn" data-wl-act="reset_auto" data-sym="ALL">' + (hasManualFilter ? "恢复自动周扫并重锁" : "重扫全美股定榜") + '</button>' +
           '</div><div class="cards">');
 
+        function computeLiveFocusPlan(fc, px) {
+          var op = fc.order_plan || {};
+          var snapPx = Number(fc.px || 0);
+          var liveDiff = (px && snapPx > 0) ? Math.abs(px - snapPx) / snapPx : 0;
+          var liveEntryPx = Number(op.entry_px_ref || px || 0);
+          var liveStopRef = Number(op.stop_ref || fc.stop_ref || 0);
+          var liveEntryText = op.entry_text || fc.buy_zone || "--";
+          var liveSizeText = op.size_text || "--";
+          var liveLeapsGuide = fc.leaps_guide || "";
+          if (px && liveDiff > 0.003) {
+            var ma20Val = Number(fc.ma20 || 0);
+            var liveDist20 = ma20Val > 0 ? ((px / ma20Val - 1) * 100) : fc.dist_ma20_pct;
+            var oldEntryStr = op.entry_px_ref ? ("$" + fmt(op.entry_px_ref)) : "";
+            if (ma20Val > 0 && px >= ma20Val) {
+              if (liveDist20 > 12.0) {
+                liveEntryPx = Math.round(px * 0.985 * 100) / 100;
+                liveEntryText = "北京 23:00 看1次：短线高于20日线 +" + fmt(liveDist20, 1) + "%，不追日内急拉，挂 $" + fmt(liveEntryPx) + " 限价单即睡";
+              } else {
+                liveEntryPx = Math.round(px * 100) / 100;
+                liveEntryText = "北京 23:00（开盘半小时）看1次：在 $" + fmt(ma20Val) + " ~ $" + fmt(px) + " 挂 1x 正股限价单即睡";
+              }
+            } else if (ma20Val > 0 && px < ma20Val) {
+              liveEntryPx = Math.round(px * 100) / 100;
+              liveEntryText = "实时已低于20日线（$" + fmt(ma20Val) + "）：等待重新站稳右侧后再挂单";
+            }
+            liveStopRef = Math.round(px * 0.91 * 100) / 100;
+            if (oldEntryStr && liveSizeText.indexOf(oldEntryStr) !== -1) {
+              liveSizeText = liveSizeText.split(oldEntryStr).join("$" + fmt(liveEntryPx));
+            }
+            if (liveLeapsGuide) {
+              var liveStrike = Math.max(1, Math.round(px * 0.78));
+              liveLeapsGuide = liveLeapsGuide.replace(/行权价 \$\d+(\.\d+)?/, "行权价 $" + liveStrike);
+            }
+          }
+          return { entryPx: liveEntryPx, stopRef: liveStopRef, entryText: liveEntryText, sizeText: liveSizeText, leapsGuide: liveLeapsGuide };
+        }
+
         fCards.forEach(function (fc, idx) {
           var sym = fc.sym;
           var op = fc.order_plan || {};
@@ -800,6 +837,12 @@
           var px = q ? q.px : fc.px;
           var chg = (q && q.chg_pct != null) ? q.chg_pct : fc.chg_1d;
           var ext = fc.ext;
+          var lp = computeLiveFocusPlan(fc, px);
+          var liveEntryPx = lp.entryPx;
+          var liveStopRef = lp.stopRef;
+          var liveEntryText = lp.entryText;
+          var liveSizeText = lp.sizeText;
+          var liveLeapsGuide = lp.leapsGuide;
           var vCls = op.verdict_tone === "go" ? "banner-go" : (op.verdict_tone === "stop" ? "banner-stop" : "banner-wait");
           var rolePillCls = op.is_primary ? "pill-accent" : (op.is_held ? "pill-up" : "");
           var isBuying = buyingSym === sym;
@@ -832,11 +875,11 @@
             '<div class="banner ' + vCls + '" style="margin-top: 10px;">' + clean(op.verdict || "") + '</div>' +
             '<div class="list-rows" style="margin-top: 6px;">' +
             '<div><span class="row-text"><span class="muted">起爆鲜度：</span><strong>' + clean(fc.stage_tag || "右侧突破") + '</strong>' + (fc.cluster_peers ? ('（同赛道 ' + fc.cluster_peers + ' 股共振）') : '') + '</span></div>' +
-            '<div><span class="row-text"><span class="muted">触发买点：</span>' + clean(op.entry_text || fc.buy_zone || "--") + '</span></div>' +
-            '<div><span class="row-text"><span class="muted">席位配额：</span>' + clean(op.size_text || "--") + '</span></div>' +
-            '<div><span class="row-text"><span class="muted">二阶风控：</span>第1阶硬止损 <strong>$' + fmt(op.stop_ref || fc.stop_ref) + '</strong>（-9%）' +
+            '<div><span class="row-text"><span class="muted">触发买点：</span><span id="fc-entry-' + esc(sym) + '">' + clean(liveEntryText) + '</span></span></div>' +
+            '<div><span class="row-text"><span class="muted">席位配额：</span><span id="fc-size-' + esc(sym) + '">' + clean(liveSizeText) + '</span></span></div>' +
+            '<div><span class="row-text"><span class="muted">二阶风控：</span>第1阶硬止损 <strong id="fc-stop-' + esc(sym) + '">$' + fmt(liveStopRef) + '</strong>（-9%）' +
             (exit50 ? (' | 第2阶破50日线 <strong>$' + fmt(exit50) + '</strong> 全清') : '') + '</span></div>' +
-            (fc.leaps_guide ? '<div><span class="row-text"><span class="muted">涨20%点火：</span>' + clean(fc.leaps_guide) + '</span></div>' : '') +
+            (liveLeapsGuide ? '<div><span class="row-text"><span class="muted">涨20%点火：</span><span id="fc-leaps-' + esc(sym) + '">' + clean(liveLeapsGuide) + '</span></span></div>' : '') +
             '</div>' +
             '<div class="row-between" style="margin-top: 10px;">' +
             '<button type="button" class="btn" data-buy-toggle="' + esc(sym) + '">' + (isBuying ? "收起记账单" : "我已买入 · 登记持仓") + '</button>' +
@@ -851,9 +894,9 @@
               '<div class="field"><label for="qb-type-' + esc(sym) + '">买入工具</label><select id="qb-type-' + esc(sym) + '" class="input">' +
               '<option value="STOCK_1X">第1阶：1x 主攻正股（众安/Firstrade）</option>' +
               '<option value="LEAPS_CALL"' + (op.pos_type_default === "LEAPS_CALL" ? " selected" : "") + '>第2阶：7个月深度实值 Call（Firstrade）</option></select></div>' +
-              '<div class="field"><label for="qb-px-' + esc(sym) + '">成交单价（美元）</label><input id="qb-px-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(px || op.entry_px_ref || "") + '"></div>' +
+              '<div class="field"><label for="qb-px-' + esc(sym) + '">成交单价（美元）</label><input id="qb-px-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(px || liveEntryPx || "") + '"></div>' +
               '<div class="field"><label for="qb-qty-' + esc(sym) + '">数量（股数/期权张数）</label><input id="qb-qty-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(preQty) + '"></div>' +
-              '<div class="field"><label for="qb-stop-' + esc(sym) + '">硬止损价（美元）</label><input id="qb-stop-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(op.stop_ref || fc.stop_ref || "") + '"></div>' +
+              '<div class="field"><label for="qb-stop-' + esc(sym) + '">硬止损价（美元）</label><input id="qb-stop-' + esc(sym) + '" class="input" type="number" min="0.01" step="0.01" value="' + esc(liveStopRef || "") + '"></div>' +
               '<div class="field"><label for="qb-mode-' + esc(sym) + '">记账类型</label><select id="qb-mode-' + esc(sym) + '" class="input"><option value="LIVE">实盘（联动美股现金账本）</option><option value="PAPER">纸面演练（不动账本）</option></select></div>' +
               '<div class="field"><label for="qb-exp-' + esc(sym) + '">期权到期日（正股免填）</label><input id="qb-exp-' + esc(sym) + '" class="input" type="date" value="' + esc(defLeapsExp) + '"></div>' +
               '</div>' +
@@ -1152,6 +1195,34 @@
           if (q && q.px) {
             setText("fc-px-" + sym, "$" + fmt(q.px));
             if (q.chg_pct != null) setText("fc-chg-" + sym, "日线 " + fmtS(q.chg_pct) + "%", "num " + (q.chg_pct >= 0 ? "up" : "down"));
+            var snapPx = Number(fc.px || 0);
+            if (snapPx > 0 && Math.abs(q.px - snapPx) / snapPx > 0.003) {
+              var op = fc.order_plan || {};
+              var ma20Val = Number(fc.ma20 || 0);
+              var liveDist20 = ma20Val > 0 ? ((q.px / ma20Val - 1) * 100) : fc.dist_ma20_pct;
+              var liveEntryPx = Math.round(q.px * 100) / 100;
+              var liveEntryText = op.entry_text || fc.buy_zone || "--";
+              if (ma20Val > 0 && q.px >= ma20Val) {
+                if (liveDist20 > 12.0) {
+                  liveEntryPx = Math.round(q.px * 0.985 * 100) / 100;
+                  liveEntryText = "北京 23:00 看1次：短线高于20日线 +" + fmt(liveDist20, 1) + "%，不追日内急拉，挂 $" + fmt(liveEntryPx) + " 限价单即睡";
+                } else {
+                  liveEntryText = "北京 23:00（开盘半小时）看1次：在 $" + fmt(ma20Val) + " ~ $" + fmt(q.px) + " 挂 1x 正股限价单即睡";
+                }
+              } else if (ma20Val > 0 && q.px < ma20Val) {
+                liveEntryText = "实时已低于20日线（$" + fmt(ma20Val) + "）：等待重新站稳右侧后再挂单";
+              }
+              var liveStopRef = Math.round(q.px * 0.91 * 100) / 100;
+              setText("fc-entry-" + sym, liveEntryText);
+              setText("fc-stop-" + sym, "$" + fmt(liveStopRef));
+              var oldEntryStr = op.entry_px_ref ? ("$" + fmt(op.entry_px_ref)) : "";
+              if (oldEntryStr && op.size_text && op.size_text.indexOf(oldEntryStr) !== -1) {
+                setText("fc-size-" + sym, op.size_text.split(oldEntryStr).join("$" + fmt(liveEntryPx)));
+              }
+              if (fc.leaps_guide) {
+                setText("fc-leaps-" + sym, fc.leaps_guide.replace(/行权价 \$\d+(\.\d+)?/, "行权价 $" + Math.max(1, Math.round(q.px * 0.78))));
+              }
+            }
           }
           var pSym = fc.perp_sym;
           if (pSym && mv.perps[pSym] && mv.perps[pSym].px) {
