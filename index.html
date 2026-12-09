@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <title>交易总控台</title>
-  <script>window.__PUBLIC_SEED__ = {"contracts":{"NVDA":{"name":"英伟达","binance":"NVDAUSDT","okx":"NVDA-USDT-SWAP","us":"NVDA"},"SKHYNIX":{"name":"SK海力士 韩股本尊","binance":"SKHYNIXUSDT","okx":"SKHYNIX-USDT-SWAP","us":null},"MU":{"name":"美光","binance":"MUUSDT","okx":"MU-USDT-SWAP","us":"MU"},"SNDK":{"name":"闪迪","binance":"SNDKUSDT","okx":"SNDK-USDT-SWAP","us":"SNDK"},"ANT":{"name":"Anthropic","binance":"ANTUSDT","okx":"ANTHROPIC-USDT-SWAP","us":"ANT"},"AVGO":{"name":"博通","binance":"AVGOUSDT","okx":"AVGO-USDT-SWAP","us":"AVGO"},"AMD":{"name":"AMD","binance":"AMDUSDT","okx":"AMD-USDT-SWAP","us":"AMD"},"GOOGL":{"name":"谷歌","binance":"GOOGLUSDT","okx":"GOOGL-USDT-SWAP","us":"GOOGL"},"META":{"name":"Meta","binance":"METAUSDT","okx":"META-USDT-SWAP","us":"META"},"TSLA":{"name":"特斯拉","binance":"TSLAUSDT","okx":"TSLA-USDT-SWAP","us":"TSLA"},"COHR":{"name":"Coherent","binance":"COHRUSDT","okx":"COHR-USDT-SWAP","us":"COHR"},"LITE":{"name":"Lumentum","binance":"LITEUSDT","okx":"LITE-USDT-SWAP","us":"LITE"},"AAOI":{"name":"应用光电","binance":"AAOIUSDT","okx":"AAOI-USDT-SWAP","us":"AAOI"}},"default_perps":["NVDA","SKHYNIX","MU","SNDK","ANT"],"action_tags":["按熔断空仓守纪","按计划精准执行","计划外冲动开单","未到目标提前跑","撤改止损扛单"],"tech_chains":[{"id":"compute","name":"算力芯片","syms":["NVDA","AVGO","AMD","TSM","ARM"]},{"id":"memory","name":"存储与HBM","syms":["MU","SNDK","SKHY"]},{"id":"optics_power","name":"光模块与电力","syms":["COHR","LITE","AAOI","ANET","VST"]},{"id":"ai_software","name":"大模型与AI软件","syms":["ANT","META","GOOGL","MSFT","PLTR"]},{"id":"edge_robotics","name":"智能终端与机器人","syms":["TSLA","AAPL","AMZN","QCOM"]}]};</script>
+  <script>window.__PUBLIC_SEED__ = {"contracts":{"NVDA":{"name":"英伟达","binance":"NVDAUSDT","okx":"NVDA-USDT-SWAP","us":"NVDA"},"SKHYNIX":{"name":"SK海力士 韩股本尊","binance":"SKHYNIXUSDT","okx":"SKHYNIX-USDT-SWAP","us":null},"MU":{"name":"美光","binance":"MUUSDT","okx":"MU-USDT-SWAP","us":"MU"},"SNDK":{"name":"闪迪","binance":"SNDKUSDT","okx":"SNDK-USDT-SWAP","us":"SNDK"},"ANT":{"name":"Anthropic","binance":"ANTUSDT","okx":"ANTHROPIC-USDT-SWAP","us":"ANT"},"AVGO":{"name":"博通","binance":"AVGOUSDT","okx":"AVGO-USDT-SWAP","us":"AVGO"},"AMD":{"name":"AMD","binance":"AMDUSDT","okx":"AMD-USDT-SWAP","us":"AMD"},"GOOGL":{"name":"谷歌","binance":"GOOGLUSDT","okx":"GOOGL-USDT-SWAP","us":"GOOGL"},"META":{"name":"Meta","binance":"METAUSDT","okx":"META-USDT-SWAP","us":"META"},"TSLA":{"name":"特斯拉","binance":"TSLAUSDT","okx":"TSLA-USDT-SWAP","us":"TSLA"},"COHR":{"name":"Coherent","binance":"COHRUSDT","okx":"COHR-USDT-SWAP","us":"COHR"},"LITE":{"name":"Lumentum","binance":"LITEUSDT","okx":"LITE-USDT-SWAP","us":"LITE"},"AAOI":{"name":"应用光电","binance":"AAOIUSDT","okx":"AAOI-USDT-SWAP","us":"AAOI"}},"default_perps":["NVDA","SKHYNIX","MU","SNDK","ANT"],"action_tags":["按规则空仓持币","按买点执行波段","计划外高频刷单","未破均线手痒早卖","跌破止损死扛"],"tech_chains":[{"id":"compute","name":"算力与AI芯片","syms":["NVDA","AVGO","AMD","ARM","MRVL","ALAB","CLS","TSM"]},{"id":"memory","name":"存储与HBM","syms":["MU","SKHY","SNDK","WDC"]},{"id":"optics_power","name":"光互联与AI电力","syms":["ANET","COHR","LITE","VRT","VST","CEG","GEV"]},{"id":"ai_software","name":"AI软件与云安全","syms":["PLTR","APP","CRWD","SNOW","NOW","RDDT","META","ANT"]},{"id":"edge_robotics","name":"机器人与前沿高弹","syms":["TSLA","RKLB","HOOD"]}]};</script>
   <!--__INJECT_STATE__-->
   <style>
     /* Hallmark · component: terminal · genre: fintech · theme: obsidian-desk · states: 8 · contrast: pass · v5.0.0 */
@@ -779,8 +779,8 @@
         var hasManualFilter = ((wl.pinned && wl.pinned.length) || (wl.excluded && wl.excluded.length));
 
         h.push('<section class="panel"><div class="panel-head">' +
-          '<div><h2>本周 Top 3 主攻标的（只买 1 号首选，2-3 号替补不分散）</h2><div class="muted">' + clean(s.lock_banner || "") + '</div></div>' +
-          (hasManualFilter ? '<button type="button" class="btn" data-wl-act="reset_auto" data-sym="ALL">恢复系统自动选 Top 3</button>' : '') +
+          '<div><h2>本周锁定 Top 3 高弹性主攻龙头（集中只买 1 号首选，2-3 号替补）</h2><div class="muted">' + clean(s.lock_banner || "") + (wl.locked_at ? (' | 本周锁定时间：' + esc(wl.locked_at)) : '') + '</div></div>' +
+          '<button type="button" class="btn" data-wl-act="reset_auto" data-sym="ALL">' + (hasManualFilter ? "恢复自动选股并重锁" : "按最新强弱重选 Top 3") + '</button>' +
           '</div><div class="cards">');
 
         fCards.forEach(function (fc, idx) {
@@ -808,7 +808,9 @@
           h.push('<div class="card" id="focus-card-' + esc(sym) + '">' +
             '<div class="row-between"><strong>' + esc(sym) + ' ' + clean(fc.name || "") + '</strong>' +
             '<span class="pill ' + rolePillCls + '">' + clean(op.role_badge || ((idx + 1) + "号")) + '</span></div>' +
-            '<div class="muted">' + clean(fc.chain_name || "核心科技") + (fc.alpha_20d != null ? (' | 近20日跑赢半导体 ' + fmtS(fc.alpha_20d, 1) + '%') : '') + '</div>' +
+            '<div class="muted">' + clean(fc.chain_name || "高弹科技") +
+            (fc.alpha_20d != null ? (' | 20日跑赢强基准 ' + fmtS(fc.alpha_20d, 1) + '%') : '') +
+            (fc.max_burst_20d != null ? (' | 爆发力 ' + fmtS(fc.max_burst_20d, 0) + '%') : '') + '</div>' +
             '<div class="row-between" style="margin-top: 6px;">' +
             '<span class="card-price" id="fc-px-' + esc(sym) + '">$' + fmt(px) + '</span>' +
             '<span class="num ' + ((chg || 0) >= 0 ? "up" : "down") + '" id="fc-chg-' + esc(sym) + '">日线 ' + fmtS(chg) + '%</span>' +
@@ -854,8 +856,9 @@
         var chains = s.chains || [];
         var storm = s.storm || { active: false, leaders: [] };
         var top2Names = chains.slice(0, 2).map(function (c) { return c.name; }).join("、") || "待同步";
+        var totalPoolCnt = chains.reduce(function (acc, c) { return acc + ((c.stocks && c.stocks.length) || 0); }, 0) || 30;
         h.push('<details class="panel fold"' + (expandedChainId ? " open" : "") + '>' +
-          '<summary>选股漏斗后台：科技 5 大赛道 22 只排位（当前领跑：' + clean(top2Names) + ' | 系统已自动选出上方 Top 3）</summary>' +
+          '<summary>选股漏斗后台：5 大高弹赛道 ' + totalPoolCnt + ' 只排位（已剔除苹果等慢牛大象 | 当前领跑：' + clean(top2Names) + '）</summary>' +
           '<div class="stack" style="margin-top: 12px;">' +
           (storm.active && storm.leaders && storm.leaders.length
             ? '<div class="banner banner-wait">' + clean(storm.reason || "") + '：' + storm.leaders.map(function (st) { return esc(st.sym) + '（当日 ' + fmtS(st.chg_1d) + '%）'; }).join(" | ") + '</div>'
@@ -863,7 +866,7 @@
           '<div class="cards">' +
           chains.map(function (ch, idx) {
             var isExp = expandedChainId === ch.id;
-            var pCls = ch.status === "主线领跑" ? "pill pill-up" : (ch.status === "相对抗跌" ? "pill pill-gold" : "pill");
+            var pCls = ch.status === "主线领跑" ? "pill pill-up" : (ch.status === "强势轮动" ? "pill pill-gold" : "pill");
             return '<div class="card">' +
               '<div class="row-between"><strong>' + (idx + 1) + '. ' + clean(ch.name) + '</strong><span class="' + pCls + '">' + clean(ch.status) + '</span></div>' +
               '<div class="num muted" style="margin-top: 6px;">站上20日线 ' + ch.pct_above_ma20 + '% | 近20日均值 ' + fmtS(ch.avg_ret_20d, 1) + '%</div>' +
@@ -886,7 +889,7 @@
             h.push('<div><span class="row-text"><strong>' + esc(st.sym) + '</strong> ' + clean(st.name) +
               (st.solo_crash ? ' <span class="pill pill-down">个股独立暴雷</span>' : '') +
               '<br><span class="num ' + (chg >= 0 ? "up" : "down") + '">现价 $' + fmt(px) + '（' + fmtS(chg) + '%）</span>' +
-              ' <span class="num muted">| 20日跑赢SMH ' + fmtS(st.alpha_20d, 1) + '% | ' + clean(st.trend_label || "") + '</span></span>' +
+              ' <span class="num muted">| 跑赢强基准 ' + fmtS(st.alpha_20d, 1) + '% | 爆发力 ' + fmtS(st.max_burst_20d, 0) + '% | ' + clean(st.trend_label || "") + '</span></span>' +
               '<span class="row">' +
               (inFocus
                 ? '<span class="pill pill-up">已在 Top 3</span>'
