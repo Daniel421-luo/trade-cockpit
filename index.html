@@ -424,7 +424,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v6.1</span>
+        <span id="pill-ver" class="pill">v7.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -871,6 +871,7 @@
             '<div class="banner ' + vCls + '" style="margin-top: 10px;">' + clean(op.verdict || "") + '</div>' +
             '<div class="list-rows" style="margin-top: 6px;">' +
             '<div><span class="row-text"><span class="muted">起爆鲜度：</span><strong>' + clean(fc.stage_tag || "右侧突破") + '</strong>' + (fc.cluster_peers ? ('（同赛道 ' + fc.cluster_peers + ' 股共振）') : '') + '</span></div>' +
+            (fc.fund_summary ? '<div><span class="row-text"><span class="muted">业绩体检：</span><strong>' + clean(fc.fund_summary) + '</strong>' + (fc.fund_bonus ? ('（基本面 ' + (fc.fund_bonus > 0 ? '+' : '') + fmt(fc.fund_bonus, 2) + '）') : '') + '</span></div>' : '') +
             '<div><span class="row-text"><span class="muted">触发买点：</span><span id="fc-entry-' + esc(sym) + '">' + clean(liveEntryText) + '</span></span></div>' +
             '<div><span class="row-text"><span class="muted">席位配额：</span><span id="fc-size-' + esc(sym) + '">' + clean(liveSizeText) + '</span></span></div>' +
             '<div><span class="row-text"><span class="muted">二阶风控：</span>第1阶硬止损 <strong id="fc-stop-' + esc(sym) + '">$' + fmt(liveStopRef) + '</strong>（-9%）' +
@@ -910,13 +911,13 @@
         var totalScanned = scInfo.total_us_stocks || 7334;
         var eligibleCnt = scInfo.eligible_count || chains.reduce(function (acc, c) { return acc + ((c.stocks && c.stocks.length) || 0); }, 0);
         h.push('<details class="panel fold"' + (expandedChainId ? " open" : "") + '>' +
-          '<summary>选股漏斗后台：全美股 ' + totalScanned + ' 只 -> 6 大赛道 ' + eligibleCnt + ' 只合规成长池（当前共振主线：' + clean(top2Names) + '）</summary>' +
+          '<summary>选股漏斗后台：全美股 ' + totalScanned + ' 只 -> ' + (chains.length || 7) + ' 大赛道（含全市场跨界高增）' + eligibleCnt + ' 只合规池（主线：' + clean(top2Names) + '）</summary>' +
           '<div class="stack" style="margin-top: 12px;">' +
-          (bannedSample ? '<div class="banner banner-wait">防高位鱼尾闸门已自动拉黑破位老妖股：' + clean(bannedSample) + '（以及 >$250B 万亿巨无霸：' + clean(giantSample || "NVDA、SPCX、ANT") + '）</div>' : '') +
+          (bannedSample ? '<div class="banner banner-wait">防当下垂直吹泡拦截：' + clean(bannedSample) + '（>$250B 大象不入池：' + clean(giantSample || "NVDA、SPCX、ANT") + '；存储/老龙头洗盘后站稳50日线自动放行捕二浪）</div>' : '') +
           (storm.active && storm.leaders && storm.leaders.length
             ? '<div class="banner banner-wait">' + clean(storm.reason || "") + '：' + storm.leaders.map(function (st) { return esc(st.sym) + '（当日 ' + fmtS(st.chg_1d) + '%）'; }).join(" | ") + '</div>'
             : '') +
-          '<div class="grid-3">' +
+          '<div class="cards">' +
           chains.map(function (ch, idx) {
             var isExp = expandedChainId === ch.id;
             var pCls = (ch.cluster_uptrends || 0) >= 3 ? (idx === 0 ? "pill pill-up" : "pill pill-gold") : "pill";
@@ -1696,7 +1697,7 @@
           "生成时间（北京）：" + bjIso(bjNow()).replace("T", " "),
           "",
           "## 核心武器与纪律底座",
-          "- 选股漏斗：每周扫全美股 7,334 只，硬卡市值 $15亿~$2,500亿、日成交额 ≥$2,500万、上市满40天；破位老妖股（曾涨≥5x且跌≥25%）与累计涨幅 >5.0x 鱼尾股一票否决；2.2x起平滑鲜度扣分优先选低位新王。",
+          "- 选股漏斗(v7.0)：每周扫全美股 7,300+ 只（含跨界无偏高增池），硬卡市值 $15亿~$2,500亿、日成交额 ≥$2,500万、上市满40天；解除存储/老龙头1.5年5x永久拉黑（仅拦截当下垂直吹泡：距底>5x且近120日>150%或距50日线>75%，允许洗盘后抓二浪）；接入Yahoo实时财报(营收/EPS/毛利率/4季超预期)打分，跨界新物种须营收≥25%且毛利≥30%；周中防雷红线放宽至-12%。",
           "- 第 1 阶（右侧试错）：集中最多 2 仓 1x 正股（各 50%），跌破 -9% 或破 MA50×0.96 快刀止损；满 20 交易日涨幅 <+10% 汰弱留强。",
           "- 第 2 阶（主升点火与锁利）：浮盈 ≥+20% 屏蔽 20 日均线洗盘，在 Firstrade 切 7 个月 0.78×现价深度实值 Call；每再涨 +75% 向上移仓并强制抽 20% 锁回现金保险箱；收盘破 50 日均线缓冲区全清。",
           "- 第 3 级（币安永续）：日常 0 U 休眠停掉高频刷单，仅留极端事件对冲备选。",
