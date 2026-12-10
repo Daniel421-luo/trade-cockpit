@@ -759,6 +759,9 @@
               (guard50 ? '<div><div class="kv-label">50日主升护栏</div><div class="kv-val">$' + fmt(guard50) + '</div></div>' : '') +
               (isLeaps ? '<div><div class="kv-label">距到期剩余</div><div class="kv-val ' + ((p.dte_days != null && p.dte_days <= 50) ? "warn-txt" : "") + '">' + (p.dte_days != null ? p.dte_days + " 天" : "--") + '</div></div>' : '') +
               '</div>' +
+              (p.lots && p.lots.length > 1
+                ? '<div class="muted num" style="margin-top: 8px;">分 ' + p.lots.length + ' 笔买入明细（复盘保留）：' + p.lots.map(function (lt, i) { return '第' + (i + 1) + '笔 ' + esc((lt.date || "").slice(5)) + ' ' + fmt(lt.qty, isLeaps ? 0 : 2) + unitLbl.trim() + '@$' + fmt(lt.price); }).join(" + ") + '</div>'
+                : '') +
               (p.alerts && p.alerts.length ? '<div class="banner ' + bCls + '" style="margin-top: 10px;">' + p.alerts.map(clean).join("；") + '</div>' : '') +
               '<div class="row" style="margin-top: 10px;">' +
               (isLeaps ? '<label for="upx-' + p.id + '" class="muted">更新期权现价</label><input id="upx-' + p.id + '" class="input" style="width: 120px;" type="number" min="0" step="0.01" value="' + esc(p.current_price) + '"><button type="button" class="btn" data-pos-upd="' + p.id + '">更新</button>' : '') +
@@ -1389,14 +1392,34 @@
             var defLbl = payload.pos_type === "LEAPS_CALL" ? (payload.expiry_date + " 深度实值Call") : (payload.pos_type === "PERP_ISOLATED" ? ("币安逐仓" + (isShortP ? "空单对冲" : "波段多单")) : "1x 主攻正股");
             var mvNow = marketView();
             var undPx = (mvNow.equities[payload.sym] && mvNow.equities[payload.sym].px) ? mvNow.equities[payload.sym].px : payload.entry_price;
-            pos.open.unshift({
-              id: Date.now(), sym: payload.sym, pos_type: payload.pos_type, direction: payload.direction || "LONG", mode: payload.mode,
-              contract_label: payload.contract_label || defLbl,
-              entry_date: etParts().date, expiry_date: payload.pos_type === "LEAPS_CALL" ? payload.expiry_date : "",
-              qty: payload.qty, entry_price: payload.entry_price, current_price: payload.entry_price,
-              underlying_entry_px: undPx, underlying_peak_px: undPx, option_anchor_px: undPx,
-              stop_price: Math.round((payload.stop_price || defStop) * 100) / 100
-            });
+            var dirNorm = payload.direction || "LONG";
+            var expNorm = payload.pos_type === "LEAPS_CALL" ? payload.expiry_date : "";
+            var newLot = { date: etParts().date, qty: payload.qty, price: payload.entry_price, created_at: bjToday() };
+            var exist = pos.open.filter(function (op) {
+              return op.sym === payload.sym && op.pos_type === payload.pos_type && op.mode === payload.mode && (op.direction || "LONG") === dirNorm && (op.expiry_date || "") === expNorm;
+            })[0];
+            if (exist) {
+              var lots = Array.isArray(exist.lots) && exist.lots.length ? exist.lots.slice() : [{ date: exist.entry_date || etParts().date, qty: Number(exist.qty || 0), price: Number(exist.entry_price || payload.entry_price) }];
+              lots.push(newLot);
+              var totQ = Math.round(lots.reduce(function (a, x) { return a + Number(x.qty || 0); }, 0) * 10000) / 10000;
+              var wAvg = Math.round((lots.reduce(function (a, x) { return a + Number(x.qty || 0) * Number(x.price || 0); }, 0) / Math.max(1e-9, totQ)) * 100) / 100;
+              exist.lots = lots;
+              exist.qty = totQ;
+              exist.entry_price = wAvg;
+              exist.current_price = payload.entry_price;
+              exist.stop_price = payload.pos_type === "LEAPS_CALL" ? Math.round(wAvg * 0.60 * 100) / 100 : (payload.pos_type === "STOCK_1X" ? Math.round(wAvg * 0.91 * 100) / 100 : Math.round((payload.stop_price || defStop) * 100) / 100);
+              exist.underlying_peak_px = Math.max(Number(exist.underlying_peak_px || 0), Number(undPx || 0));
+            } else {
+              pos.open.unshift({
+                id: Date.now(), sym: payload.sym, pos_type: payload.pos_type, direction: dirNorm, mode: payload.mode,
+                contract_label: payload.contract_label || defLbl,
+                entry_date: etParts().date, expiry_date: expNorm,
+                qty: payload.qty, entry_price: payload.entry_price, current_price: payload.entry_price,
+                underlying_entry_px: undPx, underlying_peak_px: undPx, option_anchor_px: undPx,
+                stop_price: Math.round((payload.stop_price || defStop) * 100) / 100,
+                lots: [newLot]
+              });
+            }
             if (payload.mode === "LIVE" && ud.plan) {
               var openCost = Math.round(payload.entry_price * payload.qty * (payload.pos_type === "LEAPS_CALL" ? 100 : 1) * 100) / 100;
               if (payload.pos_type === "STOCK_1X") {
