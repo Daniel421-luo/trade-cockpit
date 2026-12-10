@@ -424,6 +424,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
+        <span id="pill-ver" class="pill">v6.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -656,6 +657,8 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
+        var cfg = (strategyData().strategy_config) || {};
+        if (cfg.version_tag || cfg.version) setText("pill-ver", cfg.version_tag || ("v" + cfg.version), "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
