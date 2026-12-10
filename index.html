@@ -1397,6 +1397,23 @@
               underlying_entry_px: undPx, underlying_peak_px: undPx, option_anchor_px: undPx,
               stop_price: Math.round((payload.stop_price || defStop) * 100) / 100
             });
+            if (payload.mode === "LIVE" && ud.plan) {
+              var openCost = Math.round(payload.entry_price * payload.qty * (payload.pos_type === "LEAPS_CALL" ? 100 : 1) * 100) / 100;
+              if (payload.pos_type === "STOCK_1X") {
+                ud.plan.za_cash_usd = Math.round(Math.max(0, Number(ud.plan.za_cash_usd || 0) - openCost) * 100) / 100;
+                ud.plan.za_stock_usd = Math.round((Number(ud.plan.za_stock_usd || 0) + openCost) * 100) / 100;
+                ud.plan.us_cash_bond_usd = Math.round((ud.plan.za_cash_usd + Number(ud.plan.firstrade_cash_usd || 0)) * 100) / 100;
+                ud.plan.us_stock_pos_usd = ud.plan.za_stock_usd;
+              } else if (payload.pos_type === "LEAPS_CALL") {
+                ud.plan.firstrade_cash_usd = Math.round(Math.max(0, Number(ud.plan.firstrade_cash_usd || 0) - openCost) * 100) / 100;
+                ud.plan.firstrade_leaps_usd = Math.round((Number(ud.plan.firstrade_leaps_usd || 0) + openCost) * 100) / 100;
+                ud.plan.us_cash_bond_usd = Math.round((Number(ud.plan.za_cash_usd || 0) + ud.plan.firstrade_cash_usd) * 100) / 100;
+                ud.plan.us_options_pos_usd = ud.plan.firstrade_leaps_usd;
+              }
+              ud.plan.za_total_usd = Math.round((Number(ud.plan.za_cash_usd || 0) + Number(ud.plan.za_stock_usd || 0)) * 100) / 100;
+              ud.plan.firstrade_total_usd = Math.round((Number(ud.plan.firstrade_cash_usd || 0) + Number(ud.plan.firstrade_leaps_usd || 0)) * 100) / 100;
+              ud.plan.us_stock_equity_usd = Math.round((ud.plan.za_total_usd + ud.plan.firstrade_total_usd) * 100) / 100;
+            }
           } else if (payload.action === "update_price") {
             pos.open.forEach(function (p) { if (p.id === payload.id) p.current_price = payload.current_price; });
           } else if (payload.action === "close") {
@@ -1411,6 +1428,23 @@
               tgt.exit_reason = payload.exit_reason;
               pos.open = pos.open.filter(function (p) { return p.id !== payload.id; });
               pos.closed.unshift(tgt);
+              if (tgt.mode === "LIVE" && ud.plan) {
+                var clCost = Math.round(tgt.entry_price * tgt.qty * mult * 100) / 100;
+                var clProc = Math.round(payload.exit_price * tgt.qty * mult * 100) / 100;
+                if (tgt.pos_type === "LEAPS_CALL" || tgt.pos_type === "OPTION_CALL") {
+                  ud.plan.firstrade_leaps_usd = Math.round(Math.max(0, Number(ud.plan.firstrade_leaps_usd || 0) - clCost) * 100) / 100;
+                  ud.plan.firstrade_cash_usd = Math.round((Number(ud.plan.firstrade_cash_usd || 0) + clProc) * 100) / 100;
+                  ud.plan.us_options_pos_usd = ud.plan.firstrade_leaps_usd;
+                } else if (tgt.pos_type !== "PERP_ISOLATED") {
+                  ud.plan.za_stock_usd = Math.round(Math.max(0, Number(ud.plan.za_stock_usd || 0) - clCost) * 100) / 100;
+                  ud.plan.za_cash_usd = Math.round((Number(ud.plan.za_cash_usd || 0) + clProc) * 100) / 100;
+                  ud.plan.us_stock_pos_usd = ud.plan.za_stock_usd;
+                }
+                ud.plan.us_cash_bond_usd = Math.round((Number(ud.plan.za_cash_usd || 0) + Number(ud.plan.firstrade_cash_usd || 0)) * 100) / 100;
+                ud.plan.za_total_usd = Math.round((Number(ud.plan.za_cash_usd || 0) + Number(ud.plan.za_stock_usd || 0)) * 100) / 100;
+                ud.plan.firstrade_total_usd = Math.round((Number(ud.plan.firstrade_cash_usd || 0) + Number(ud.plan.firstrade_leaps_usd || 0)) * 100) / 100;
+                ud.plan.us_stock_equity_usd = Math.round((ud.plan.za_total_usd + ud.plan.firstrade_total_usd) * 100) / 100;
+              }
             }
           }
           ud.us_positions = pos;
