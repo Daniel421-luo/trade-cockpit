@@ -433,6 +433,7 @@
       <div class="row">
         <span id="pill-gear" class="pill">市场档位</span>
         <span id="pill-feed" class="pill">行情连接中</span>
+        <span id="pill-time" class="pill">更新 --:--:--</span>
         <button type="button" id="refresh-btn" class="btn">刷新</button>
         <button type="button" id="bark-btn" class="btn" hidden>Bark 推送开</button>
         <button type="button" id="pair-tok-btn" class="btn" hidden>复制手机口令</button>
@@ -643,6 +644,14 @@
           },
           roadmap: { fx: 0, current_month_idx: 0, total_months: 0, current_deposit_usd: 0, total_planned_principal_usd: 0, total_planned_principal_wan: 0, current_net_wan: 0, anti_chase_law: "反追赶原则：任何时候绝不因进度快慢而放大杠杆或用本金买期权", milestones: [] }
         };
+      }
+
+      function bjTimeHMS() {
+        var d = new Date(Date.now() + 8 * 3600e3);
+        return d.toISOString().slice(11, 19);
+      }
+      function stampRefreshTime() {
+        setText("pill-time", "更新 " + bjTimeHMS(), "pill");
       }
 
       function renderHeader(mv, reg) {
@@ -1972,6 +1981,7 @@
           var done = function (ok) {
             refreshBtn.disabled = false;
             refreshBtn.textContent = ok ? "已刷新" : "刷新失败";
+            if (ok) stampRefreshTime();
             setTimeout(function () { refreshBtn.textContent = "刷新"; }, 1500);
           };
           if (isLocalMac) {
@@ -1995,6 +2005,7 @@
       function boot() {
         CONTRACTS = (state && state.contracts) || seed.contracts || CONTRACTS;
         switchTab(activeTab);
+        stampRefreshTime();
       }
 
       if (isStaticPreview) {
