@@ -424,7 +424,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.1</span>
+        <span id="pill-ver" class="pill">v8.2</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -653,6 +653,11 @@
       function stampRefreshTime() {
         setText("pill-time", "更新 " + bjTimeHMS(), "pill");
       }
+      function calcTrialStop(px, ma50) {
+        var hard9 = px * 0.91;
+        var ma50Stop = ma50 > 0 ? ma50 * 0.96 : hard9;
+        return Math.round(Math.min(px * 0.95, Math.max(hard9, ma50Stop)) * 100) / 100;
+      }
 
       function renderHeader(mv, reg) {
         var gNum = reg.gear_num || 1;
@@ -826,7 +831,7 @@
               liveEntryPx = Math.round(px * 100) / 100;
               liveEntryText = "实时已低于20日线（$" + fmt(ma20Val) + "）：等待重新站稳右侧后再挂单";
             }
-            liveStopRef = Math.round(px * 0.91 * 100) / 100;
+            liveStopRef = calcTrialStop(px, Number(fc.ma50 || 0));
             if (oldEntryStr && liveSizeText.indexOf(oldEntryStr) !== -1) {
               liveSizeText = liveSizeText.split(oldEntryStr).join("$" + fmt(liveEntryPx));
             }
@@ -1222,7 +1227,7 @@
               } else if (ma20Val > 0 && q.px < ma20Val) {
                 liveEntryText = "实时已低于20日线（$" + fmt(ma20Val) + "）：等待重新站稳右侧后再挂单";
               }
-              var liveStopRef = Math.round(q.px * 0.91 * 100) / 100;
+              var liveStopRef = calcTrialStop(q.px, Number(fc.ma50 || 0));
               setText("fc-entry-" + sym, liveEntryText);
               setText("fc-stop-" + sym, "$" + fmt(liveStopRef));
               var oldEntryStr = op.entry_px_ref ? ("$" + fmt(op.entry_px_ref)) : "";
