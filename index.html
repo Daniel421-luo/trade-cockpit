@@ -424,7 +424,39 @@
     .spark-canvas {
       display: block;
       width: 100%;
-      height: 136px;
+      height: 88px;
+    }
+    .lvl-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .lvl-cell {
+      background-color: var(--surface-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      min-width: 0;
+    }
+    .lvl-k { font-size: 12px; color: var(--ink-muted); }
+    .lvl-v { font-size: 14px; font-weight: 700; margin-top: 4px; overflow-wrap: break-word; }
+    .lvl-s { font-size: 12px; margin-top: 4px; }
+    .align-bar {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-input);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+    }
+    @media (max-width: 900px) {
+      .lvl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .gauge-box {
       margin-top: 8px;
@@ -525,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.5</span>
+        <span id="pill-ver" class="pill">v8.6</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1436,7 +1468,12 @@
         var fl = [];
         var c = (cards || []).filter(function (x) { return x.sym === sym; })[0];
         var tier = c ? c.tier : "custom";
-        var h1b = c && c.trend_view ? c.trend_view.bias : null;
+        var tft = (c && c.tf_trends) || {};
+        var h1b = (tft.h1 && tft.h1.bias) || (c && c.trend_view && c.trend_view.bias) || null;
+        var m15b = tft.m15 ? tft.m15.bias : null;
+        var m5b = tft.m5 ? tft.m5.bias : null;
+        var want = dir === "LONG" ? "BULL" : "BEAR";
+        var opp = dir === "LONG" ? "BEAR" : "BULL";
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > 10) fl.push("杠杆超10x");
         if (margin > 100) fl.push("单笔超100U");
@@ -1444,8 +1481,51 @@
         if (tier === "red") fl.push("红灯标的开仓");
         else if (tier === "custom") fl.push("池外自选合约");
         if (dayCntBefore >= 3) fl.push("当日超3笔");
-        if ((h1b === "BULL" && dir === "SHORT") || (h1b === "BEAR" && dir === "LONG")) fl.push("逆1h大趋势");
+        if (h1b === opp) {
+          if (m15b === want && m5b === want) fl.push("逆1h·顺15m/5m短线");
+          else if (m15b === opp && m5b === opp) fl.push("三周期全逆势");
+          else fl.push("逆1h大趋势");
+        } else if (h1b === want && m15b === opp && m5b === opp) {
+          fl.push("顺1h·逆短线接刀");
+        }
         return fl;
+      }
+
+      function p5TfToneCls(dir) {
+        return dir > 0 ? "up" : (dir < 0 ? "down" : "warn-txt");
+      }
+
+      function p5UpdateClosePreview(pid) {
+        var p5 = perp500State();
+        var opens = p5.open_positions || (p5.ledger && p5.ledger.open_positions) || [];
+        var pos = opens.filter(function (x) { return x.id === pid; })[0];
+        if (!pos) return;
+        var origQty = Number(pos.qty || 0);
+        var origMgn = Number(pos.margin_u || 0);
+        var decQ = pos.sym === "BTCUSDT" ? 3 : 2;
+        var pctEl = $("p5-cl-pct-" + pid);
+        var qtyEl = $("p5-cl-qty-" + pid);
+        var prevEl = $("p5-cl-preview-" + pid);
+        var btnEl = document.querySelector('[data-p5-close-confirm="' + pid + '"]');
+        var rawQty = qtyEl && qtyEl.value !== "" ? Number(qtyEl.value) : 0;
+        var rawPct = pctEl && pctEl.value !== "" ? Number(pctEl.value) : 100;
+        var frac = (rawQty > 0 && origQty > 0) ? Math.min(1, rawQty / origQty) : Math.max(0.01, Math.min(1, (isNaN(rawPct) ? 100 : rawPct) / 100));
+        var isPart = frac < 0.999;
+        var cQty = isPart ? (origQty * frac) : origQty;
+        var cMgn = isPart ? (origMgn * frac) : origMgn;
+        var rQty = Math.max(0, origQty - cQty);
+        var rMgn = Math.max(0, origMgn - cMgn);
+        var pctInt = isPart ? Math.max(1, Math.min(99, Math.round(frac * 100))) : 100;
+        if (prevEl) {
+          prevEl.textContent = isPart
+            ? ("本次平仓 " + pctInt + "%（" + fmt(cQty, decQ) + " 份 / " + fmt(cMgn, 2) + " U）· 留仓 " + fmt(rQty, decQ) + " 份 / " + fmt(rMgn, 2) + " U")
+            : ("本次 100% 全平（" + fmt(origQty, decQ) + " 份 / " + fmt(origMgn, 2) + " U），完成后移出在手单");
+        }
+        if (btnEl) btnEl.textContent = isPart ? ("确认减仓 " + pctInt + "% 记账") : "确认全平记账";
+        document.querySelectorAll('[data-p5-close-pct="' + pid + '"]').forEach(function (b) {
+          var v = Number(b.getAttribute("data-p5-close-pct"));
+          b.setAttribute("aria-pressed", (rawQty <= 0 && Math.round(rawPct) === v) ? "true" : "false");
+        });
       }
 
       var p5LastPx = {};
@@ -1463,11 +1543,15 @@
       }
 
       function drawPerpChart(canvas, card, livePx) {
-        if (!canvas || !card || !card.chart || !card.chart.bars || !card.chart.bars.length) return;
+        if (!canvas || !card || !card.chart) return;
+        var closes = (card.chart.closes && card.chart.closes.length)
+          ? card.chart.closes.slice()
+          : (card.chart.bars || []).map(function (b) { return b[4]; });
+        if (!closes.length) return;
         var rect = canvas.getBoundingClientRect();
         var w = Math.floor(rect.width || 0);
-        var h = Math.floor(rect.height || 136);
-        if (w < 60 || h < 60) return;
+        var h = Math.floor(rect.height || 88);
+        if (w < 60 || h < 48) return;
         var dpr = Math.min(2, window.devicePixelRatio || 1);
         if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
           canvas.width = Math.floor(w * dpr);
@@ -1479,148 +1563,81 @@
         ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, w, h);
 
-        var rawBars = card.chart.bars;
         var emaArr = card.chart.ema20 || [];
-        var kl = (card.chart && card.chart.levels) || (card.trend_view && card.trend_view.key_levels) || {};
-        var n = rawBars.length;
-        var padL = 6, padR = 68, padT = 10, padB = 6;
+        var n = closes.length;
+        if (livePx > 0) closes[n - 1] = livePx;
+        var padL = 8, padR = 64, padT = 16, padB = 14;
         var plotW = Math.max(40, w - padL - padR);
-        var priceH = Math.floor((h - padT - padB) * 0.74);
-        var volTop = padT + priceH + 6;
-        var volH = Math.max(12, h - padB - volTop);
+        var plotH = Math.max(24, h - padT - padB);
 
-        // Include livePx on last bar tail so the candle breathes in real time
-        var bars = rawBars.map(function (b, idx) {
-          if (idx === n - 1 && livePx > 0) {
-            return [b[0], b[1], Math.max(b[2], livePx), Math.min(b[3], livePx), livePx, b[5]];
-          }
-          return b;
-        });
-
-        var pMin = Infinity, pMax = -Infinity, vMax = 1e-9;
+        var pMin = Infinity, pMax = -Infinity;
         for (var i = 0; i < n; i++) {
-          if (bars[i][3] < pMin) pMin = bars[i][3];
-          if (bars[i][2] > pMax) pMax = bars[i][2];
+          if (closes[i] < pMin) pMin = closes[i];
+          if (closes[i] > pMax) pMax = closes[i];
           if (emaArr[i] != null) {
             if (emaArr[i] < pMin) pMin = emaArr[i];
             if (emaArr[i] > pMax) pMax = emaArr[i];
           }
-          if (bars[i][5] > vMax) vMax = bars[i][5];
         }
-        [kl.support, kl.resistance, kl.vwap, livePx].forEach(function (lv) {
-          if (lv > 0) {
-            if (lv < pMin) pMin = lv;
-            if (lv > pMax) pMax = lv;
-          }
-        });
         var span = Math.max(1e-6, pMax - pMin);
-        pMin -= span * 0.08;
-        pMax += span * 0.08;
+        pMin -= span * 0.14;
+        pMax += span * 0.14;
         var fullSpan = Math.max(1e-6, pMax - pMin);
 
-        function yOf(px) { return padT + (1 - (px - pMin) / fullSpan) * priceH; }
-        function xOf(idx) { return padL + ((idx + 0.5) / n) * plotW; }
-        var stepX = plotW / n;
-        var cw = Math.max(2, Math.floor(stepX * 0.56));
+        function yOf(px) { return padT + (1 - (px - pMin) / fullSpan) * plotH; }
+        function xOf(idx) { return padL + (n === 1 ? 0.5 : (idx / (n - 1))) * plotW; }
         var dec = card.sym === "BTCUSDT" ? 0 : 2;
 
         var csRoot = getComputedStyle(document.documentElement);
         var cUp = csRoot.getPropertyValue("--red").trim() || "crimson";
         var cDown = csRoot.getPropertyValue("--green").trim() || "mediumseagreen";
         var cGold = csRoot.getPropertyValue("--gold").trim() || "goldenrod";
-        var cAcc = csRoot.getPropertyValue("--accent-text").trim() || "dodgerblue";
-        var cAccSoft = csRoot.getPropertyValue("--accent-soft").trim() || "steelblue";
         var cUpSoft = csRoot.getPropertyValue("--red-soft").trim() || cUp;
         var cDownSoft = csRoot.getPropertyValue("--green-soft").trim() || cDown;
         var cSurf = csRoot.getPropertyValue("--surface-elevated").trim() || "darkslategray";
+        var cBorder = csRoot.getPropertyValue("--border").trim() || "slategray";
         var cInk = csRoot.getPropertyValue("--ink").trim() || "whitesmoke";
+        var cMuted = csRoot.getPropertyValue("--ink-muted").trim() || "gray";
 
-        // 1. Subtle horizontal reference lines: resistance, VWAP, support (with anti-overlap label spacing)
-        var curPx = livePx > 0 ? livePx : bars[n - 1][4];
-        var curY = yOf(curPx);
-        var refs = [
-          { px: kl.resistance, col: cUp, txtCol: cUp, lbl: "压" },
-          { px: kl.vwap, col: cAcc, txtCol: cAcc, lbl: "VW" },
-          { px: kl.support, col: cDown, txtCol: cDown, lbl: "撑" }
-        ].filter(function (rf) { return rf.px > 0; });
-        refs.forEach(function (rf) { rf.y = Math.round(yOf(rf.px)) + 0.5; });
-        refs.sort(function (a, b) { return a.y - b.y; });
-        var usedY = [curY];
-        ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textBaseline = "middle";
-        refs.forEach(function (rf) {
-          var y = rf.y;
-          ctx.save();
-          ctx.globalAlpha = 0.55;
-          ctx.setLineDash([3, 3]);
-          ctx.strokeStyle = rf.col;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(padL, y);
-          ctx.lineTo(padL + plotW, y);
-          ctx.stroke();
-          ctx.restore();
-          var ly = Math.max(padT + 5, Math.min(padT + priceH - 5, y));
-          for (var t = 0; t < 4; t++) {
-            var clash = usedY.some(function (uy) { return Math.abs(uy - ly) < 12; });
-            if (!clash) break;
-            ly = ly + (ly <= curY ? -12 : 12);
-          }
-          if (ly >= padT + 4 && ly <= padT + priceH - 2 && !usedY.some(function (uy) { return Math.abs(uy - ly) < 10; })) {
-            usedY.push(ly);
-            ctx.fillStyle = rf.txtCol;
-            ctx.fillText(rf.lbl + " " + Number(rf.px).toFixed(dec), padL + plotW + 4, ly);
-          }
-        });
+        var curPx = closes[n - 1];
+        var basePx = closes[0];
+        var chg4h = basePx > 0 ? ((curPx / basePx - 1) * 100) : 0;
+        var isUp = curPx >= basePx;
+        var lineCol = isUp ? cUp : cDown;
+        var fillCol = isUp ? cUpSoft : cDownSoft;
 
-        // 2. Soft area under close line
+        // Subtle mid guide line
+        ctx.save();
+        ctx.strokeStyle = cBorder;
+        ctx.setLineDash([2, 3]);
+        ctx.lineWidth = 1;
+        var midY = Math.round(padT + plotH * 0.5) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, midY);
+        ctx.lineTo(padL + plotW, midY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Gradient fill under smooth trajectory
         ctx.save();
         ctx.beginPath();
         for (var a = 0; a < n; a++) {
-          var ax = xOf(a), ay = yOf(bars[a][4]);
+          var ax = xOf(a), ay = yOf(closes[a]);
           if (a === 0) ctx.moveTo(ax, ay);
           else ctx.lineTo(ax, ay);
         }
-        ctx.lineTo(xOf(n - 1), padT + priceH);
-        ctx.lineTo(xOf(0), padT + priceH);
+        ctx.lineTo(xOf(n - 1), padT + plotH);
+        ctx.lineTo(xOf(0), padT + plotH);
         ctx.closePath();
-        ctx.globalAlpha = 0.45;
-        ctx.fillStyle = cAccSoft;
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = fillCol;
         ctx.fill();
         ctx.restore();
 
-        // 3. Volume bars + 5m Candles (red up, green down)
-        for (var j = 0; j < n; j++) {
-          var b = bars[j];
-          var isUp = b[4] >= b[1];
-          var col = isUp ? cUp : cDown;
-          var colVol = isUp ? cUpSoft : cDownSoft;
-          var cx = Math.round(xOf(j));
-
-          // volume bar
-          var vh = Math.max(1, (b[5] / vMax) * volH);
-          ctx.fillStyle = colVol;
-          ctx.fillRect(cx - cw / 2, volTop + volH - vh, cw, vh);
-
-          // wick
-          var yh = yOf(b[2]), yl = yOf(b[3]), yo = yOf(b[1]), yc = yOf(b[4]);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx + 0.5, yh);
-          ctx.lineTo(cx + 0.5, yl);
-          ctx.stroke();
-
-          // body
-          var topY = Math.min(yo, yc);
-          var bodyH = Math.max(1.5, Math.abs(yc - yo));
-          ctx.fillStyle = col;
-          ctx.fillRect(cx - cw / 2, topY, cw, bodyH);
-        }
-
-        // 4. Gold 5m EMA20 line
+        // 5m EMA20 dashed gold reference curve
         ctx.save();
         ctx.strokeStyle = cGold;
+        ctx.setLineDash([4, 3]);
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         var started = false;
@@ -1633,37 +1650,56 @@
         ctx.stroke();
         ctx.restore();
 
-        // 5. Live price horizontal marker & dot
-        var lastUp = curPx >= bars[0][1];
-        var dotCol = lastUp ? cUp : cDown;
+        // Bold crisp price trajectory line
         ctx.save();
-        ctx.setLineDash([2, 2]);
-        ctx.strokeStyle = dotCol;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(padL, curY);
-        ctx.lineTo(padL + plotW, curY);
+        for (var k = 0; k < n; k++) {
+          var kx = xOf(k), ky = yOf(closes[k]);
+          if (k === 0) ctx.moveTo(kx, ky);
+          else ctx.lineTo(kx, ky);
+        }
         ctx.stroke();
         ctx.restore();
 
+        // Live dot & right badge
         var lx = xOf(n - 1);
-        ctx.fillStyle = cAccSoft;
+        var curY = yOf(curPx);
+        var badgeY = Math.max(padT + 4, Math.min(padT + plotH - 4, curY));
+        ctx.fillStyle = fillCol;
         ctx.beginPath();
         ctx.arc(lx, curY, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = dotCol;
+        ctx.fillStyle = lineCol;
         ctx.beginPath();
         ctx.arc(lx, curY, 3.2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Live badge on right gutter
+        ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textBaseline = "middle";
         ctx.fillStyle = cSurf;
-        ctx.fillRect(padL + plotW + 2, curY - 8, padR - 4, 16);
-        ctx.strokeStyle = dotCol;
+        ctx.fillRect(padL + plotW + 4, badgeY - 8, padR - 6, 16);
+        ctx.strokeStyle = lineCol;
         ctx.lineWidth = 1;
-        ctx.strokeRect(padL + plotW + 2, curY - 8, padR - 4, 16);
+        ctx.strokeRect(padL + plotW + 4, badgeY - 8, padR - 6, 16);
         ctx.fillStyle = cInk;
-        ctx.fillText(Number(curPx).toFixed(dec), padL + plotW + 5, curY);
+        ctx.fillText(Number(curPx).toFixed(dec), padL + plotW + 8, badgeY);
+
+        // Top-left 4h header and bottom-left low/EMA20 legend (no overlap with curve)
+        var hi4 = card.chart.hi4h || Math.max.apply(null, closes);
+        var lo4 = card.chart.lo4h || Math.min.apply(null, closes);
+        ctx.textBaseline = "top";
+        ctx.fillStyle = cMuted;
+        ctx.fillText("4h " + Number(lo4).toFixed(dec) + "~" + Number(hi4).toFixed(dec), padL, 2);
+        ctx.fillStyle = lineCol;
+        var chgTxt = (chg4h >= 0 ? "+" : "") + chg4h.toFixed(2) + "%";
+        var tw = ctx.measureText(chgTxt).width;
+        ctx.fillText(chgTxt, padL + plotW - tw, 2);
+        ctx.fillStyle = cGold;
+        ctx.fillText("-- 5m EMA20", padL, h - 12);
 
         ctx.restore();
       }
@@ -1686,15 +1722,20 @@
             setText("p5-px-" + c.sym, "$" + fmt(lpx, dec));
             var kl = (c.trend_view && c.trend_view.key_levels) || {};
             var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
+            var vw = Number(kl.vwap || 0), e20_15 = Number(kl.ema20_15m || 0);
             if (sup > 0 && res > sup) {
               var rp = Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100));
               setText("p5-rpos-" + c.sym, "区间 " + fmt(rp, 0) + "%");
               setText("p5-dsup-" + c.sym, "撑 $" + fmt(sup, dec) + " (" + fmtS((lpx / sup - 1) * 100, 2) + "%)");
               setText("p5-dres-" + c.sym, "压 $" + fmt(res, dec) + " (+" + fmt((res / lpx - 1) * 100, 2) + "%)");
+              setText("p5-lsup-" + c.sym, fmtS((lpx / sup - 1) * 100, 2) + "%");
+              setText("p5-lres-" + c.sym, "+" + fmt((res / lpx - 1) * 100, 2) + "%");
               var gf = $("p5-gf-" + c.sym), gt = $("p5-gt-" + c.sym);
               if (gf) gf.style.transform = "scaleX(" + (rp / 100).toFixed(4) + ")";
               if (gt) gt.style.left = rp.toFixed(1) + "%";
             }
+            if (vw > 0) setText("p5-lvw-" + c.sym, fmtS((lpx / vw - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= vw ? "up" : "down"));
+            if (e20_15 > 0) setText("p5-le20-" + c.sym, fmtS((lpx / e20_15 - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= e20_15 ? "up" : "down"));
             var cv = $("p5-cv-" + c.sym);
             if (cv) drawPerpChart(cv, c, lpx);
           }
@@ -1853,25 +1894,58 @@
           } else if (act === "delete_open") {
             led.open_positions = led.open_positions.filter(function (p) { return p.id !== payload.id; });
           } else if (act === "close") {
-            var tgt = led.open_positions.filter(function (p) { return p.id === payload.id; })[0];
-            if (tgt) {
+            var tgtIdx = -1;
+            for (var ti = 0; ti < led.open_positions.length; ti++) {
+              if (led.open_positions[ti].id === payload.id) { tgtIdx = ti; break; }
+            }
+            if (tgtIdx >= 0) {
+              var tgt = led.open_positions[tgtIdx];
+              var origQ = Number(tgt.qty || 0);
+              var origM = Number(tgt.margin_u || 0);
+              var origN = Number(tgt.notional_u || (origQ * Number(tgt.entry_price || 0)));
+              var origEF = Number(tgt.entry_fee_u || 0);
+              var cQIn = Number(payload.close_qty || 0);
+              var cPIn = (payload.close_pct !== "" && payload.close_pct != null) ? Number(payload.close_pct) : 100;
+              var frac = (cQIn > 0 && origQ > 0) ? Math.min(1, cQIn / origQ) : Math.max(0.01, Math.min(1, isNaN(cPIn) ? 1 : (cPIn / 100)));
+              var isPart = frac < 0.999;
+              var cQty = isPart ? (Math.round(origQ * frac * 10000) / 10000) : origQ;
+              if (cQty <= 0 || cQty >= origQ) { cQty = origQ; isPart = false; }
+              var cMgn = isPart ? (Math.round(origM * frac * 100) / 100) : origM;
+              var cNot = isPart ? (Math.round(origN * frac * 100) / 100) : origN;
+              var cEF = isPart ? (Math.round(origEF * frac * 10000) / 10000) : origEF;
+              var pctInt = isPart ? Math.max(1, Math.min(99, Math.round(frac * 100))) : 100;
+
               var sgn = tgt.direction === "LONG" ? 1 : -1;
               var xp = Number(payload.exit_price || 0) > 0 ? Number(payload.exit_price) : Number(tgt.entry_price);
-              var gp = (xp - Number(tgt.entry_price)) * sgn * Number(tgt.qty);
-              var exFee = Number(tgt.qty) * xp * (payload.exit_mode === "MAKER" ? 0.0002 : 0.0005);
-              var totFee = Number(tgt.entry_fee_u || 0) + exFee;
+              var gp = (xp - Number(tgt.entry_price)) * sgn * cQty;
+              var exFee = cQty * xp * (payload.exit_mode === "MAKER" ? 0.0002 : 0.0005);
+              var totFee = cEF + exFee;
               var hasNet = payload.actual_net_pnl_u !== "" && payload.actual_net_pnl_u != null && !isNaN(Number(payload.actual_net_pnl_u));
               var net = hasNet ? Number(payload.actual_net_pnl_u) : (gp - totFee);
               var osl = Number(tgt.orig_sl_price || tgt.sl_price || 0);
-              var rU = osl > 0 ? Math.abs(Number(tgt.entry_price) - osl) * Number(tgt.qty) : 0;
+              var rU = osl > 0 ? Math.abs(Number(tgt.entry_price) - osl) * cQty : 0;
+              var rawRsn = String(payload.reason || (isPart ? "部分减仓" : "手机平仓")).trim();
+              var finRsn = (isPart && rawRsn.indexOf("减仓") < 0 && rawRsn.indexOf("%") < 0) ? ("减仓" + pctInt + "% · " + rawRsn) : rawRsn;
+
               led.equity_u = Math.round((Number(led.equity_u || 500) + net) * 100) / 100;
               led.cum_fee_u = Math.round((Number(led.cum_fee_u || 0) + totFee) * 100) / 100;
-              led.open_positions = led.open_positions.filter(function (p) { return p.id !== payload.id; });
+              if (isPart) {
+                tgt.qty = Math.round((origQ - cQty) * 10000) / 10000;
+                tgt.margin_u = Math.round(Math.max(0, origM - cMgn) * 100) / 100;
+                tgt.notional_u = Math.round(Math.max(0, origN - cNot) * 100) / 100;
+                tgt.entry_fee_u = Math.round(Math.max(0, origEF - cEF) * 10000) / 10000;
+                tgt.partial_closed = true;
+              } else {
+                led.open_positions.splice(tgtIdx, 1);
+              }
               led.closed_trades.unshift({
-                id: tgt.id, sym: tgt.sym, direction: tgt.direction, entry_price: tgt.entry_price, exit_price: xp,
-                qty: tgt.qty, margin_u: tgt.margin_u, leverage: tgt.leverage, gross_pnl_u: Math.round(gp * 100) / 100,
+                id: isPart ? (tgt.id + "_p" + Date.now()) : tgt.id,
+                parent_pos_id: tgt.parent_pos_id || tgt.id,
+                sym: tgt.sym, direction: tgt.direction, entry_price: tgt.entry_price, exit_price: xp,
+                qty: cQty, margin_u: cMgn, leverage: tgt.leverage, close_pct: pctInt,
+                gross_pnl_u: Math.round(gp * 100) / 100,
                 total_fee_u: Math.round(totFee * 100) / 100, net_pnl_u: Math.round(net * 100) / 100,
-                r_mult: rU > 0 ? Math.round((net / rU) * 100) / 100 : null, reason: payload.reason || "手机平仓",
+                r_mult: rU > 0 ? Math.round((net / rU) * 100) / 100 : null, reason: finRsn,
                 flags: tgt.flags || [], entry_bj_date: tgt.entry_bj_date, entry_bj_time: tgt.entry_bj_time,
                 exit_bj_time: bjIso(bjNow()).slice(5, 16).replace("T", " ")
               });
@@ -1921,7 +1995,7 @@
             ud.perp500.ledger = led;
             ud.perp500.open_positions = led.open_positions;
           }
-        }, "sync(mobile v8.4): perp500").then(function (ud) {
+        }, "sync(mobile v8.6): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2068,6 +2142,11 @@
             var isClosing = p5CloseId === p.id;
             var isEditing = p5EditId === p.id;
             var flags = p.flags || [];
+            var pCard = cards.filter(function (cx) { return cx.sym === p.sym; })[0];
+            var pTft = p.tf_trends || (pCard && pCard.tf_trends) || null;
+            var pTftBadge = (pTft && pTft.h1 && pTft.m15 && pTft.m5)
+              ? (' <span class="pill">1h' + esc(pTft.h1.arrow) + ' 15m' + esc(pTft.m15.arrow) + ' 5m' + esc(pTft.m5.arrow) + '</span>')
+              : "";
 
             var posGaugeHtml = "";
             if (p.sl_price && p.tp_price) {
@@ -2086,7 +2165,9 @@
             h.push('<div class="card">' +
               '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.name || "") + '</strong> ' +
               '<span class="pill ' + (side === 1 ? "pill-up" : "pill-down") + '">' + (side === 1 ? "做多" : "做空") + ' ' + esc(p.leverage) + 'x</span> ' +
+              (p.partial_closed ? '<span class="pill pill-accent">余仓</span> ' : '') +
               (p.overnight_armed ? '<span class="pill pill-accent">已锁保本过夜</span>' : '<span class="pill">' + esc(p.entry_bj_time || "") + '</span>') +
+              pTftBadge +
               flags.map(function (fl) { return ' <span class="pill pill-gold">' + clean(fl) + '</span>'; }).join("") +
               '</div><div class="num ' + (pnl >= 0 ? "up" : "down") + '" id="p5-pos-pnl-' + esc(p.id) + '"><strong>' + fmtS(pnl, 2) + ' U（' + fmtS(pnlPct, 1) + '%）</strong></div></div>' +
               '<div class="ticket-grid">' +
@@ -2114,12 +2195,21 @@
                 '<div class="field"><label>止盈价(选填)</label><input id="p5ed-tp-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(p.tp_price || "") + '"></div>' +
                 '<div class="field"><label>备注</label><input id="p5ed-note-' + esc(p.id) + '" class="input" value="' + esc(p.note || "") + '"></div>' +
                 '</div><div class="row"><button type="submit" class="btn btn-primary">保存修改</button></div></form>' : '') +
-              (isClosing ? '<div class="ticket"><div class="form-grid">' +
+              (isClosing ? '<div class="ticket stack">' +
+                '<div class="row-between"><strong>选择平仓比例（支持分批减仓，余仓自动保留）</strong><span id="p5-cl-preview-' + esc(p.id) + '" class="num muted">本次 100% 全平</span></div>' +
+                '<div class="row">' +
+                '<button type="button" class="btn" data-p5-close-pct="25" data-p5-close-id="' + esc(p.id) + '" aria-pressed="false">平 25%</button>' +
+                '<button type="button" class="btn" data-p5-close-pct="50" data-p5-close-id="' + esc(p.id) + '" aria-pressed="false">平一半 50%</button>' +
+                '<button type="button" class="btn" data-p5-close-pct="75" data-p5-close-id="' + esc(p.id) + '" aria-pressed="false">平 75%</button>' +
+                '<button type="button" class="btn" data-p5-close-pct="100" data-p5-close-id="' + esc(p.id) + '" aria-pressed="true">100% 全平</button>' +
+                '</div><div class="form-grid">' +
+                '<div class="field"><label>平仓比例 (%)</label><input id="p5-cl-pct-' + esc(p.id) + '" class="input" type="number" min="1" max="100" step="1" value="100" data-p5-close-input="' + esc(p.id) + '"></div>' +
+                '<div class="field"><label>或指定平仓数量(留空按比例)</label><input id="p5-cl-qty-' + esc(p.id) + '" class="input" type="number" min="0" step="0.0001" placeholder="全仓 ' + esc(qty) + '" data-p5-close-qty="' + esc(p.id) + '"></div>' +
                 '<div class="field"><label>平仓成交价</label><input id="p5-cl-px-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(lpx) + '"></div>' +
-                '<div class="field"><label>或直填币安实盈 U(选填)</label><input id="p5-cl-net-' + esc(p.id) + '" class="input" type="number" step="0.01" placeholder="留空按价自动算"></div>' +
+                '<div class="field"><label>或直填币安实盈 U(选填)</label><input id="p5-cl-net-' + esc(p.id) + '" class="input" type="number" step="0.01" placeholder="留空按本片价格自动算"></div>' +
                 '<div class="field"><label>平仓方式</label><select id="p5-cl-mode-' + esc(p.id) + '" class="input"><option value="TAKER">Taker 市价/止损 (0.05%)</option><option value="MAKER">Maker 限价止盈 (0.02%)</option></select></div>' +
                 '<div class="field"><label>平仓原因/总结</label><input id="p5-cl-rsn-' + esc(p.id) + '" class="input" value="' + (pnl >= 0 ? "顺势落袋" : "止损/手动退出") + '"></div>' +
-                '</div><div class="row" style="margin-top: 10px;"><button type="button" class="btn btn-primary" data-p5-close-confirm="' + esc(p.id) + '">确认平仓记账</button></div></div>' : '') +
+                '</div><div class="row"><button type="button" class="btn btn-primary" data-p5-close-confirm="' + esc(p.id) + '">确认全平记账</button></div></div>' : '') +
               '</div>');
           });
           h.push('</div>');
@@ -2148,22 +2238,32 @@
             var biasPill = tv.bias === "BULL" ? "pill-up" : (tv.bias === "BEAR" ? "pill-down" : "pill-gold");
             var dotCls = grp.tier === "green" ? "" : (grp.tier === "yellow" ? " dot-yellow" : " dot-red");
             var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
+            var vw = Number(kl.vwap || 0), e20_15 = Number(kl.ema20_15m || 0);
             var rPos = (sup > 0 && res > sup && lpx > 0) ? Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100)) : Number(mt.range_pos_pct || 50);
             var dSup = (sup > 0 && lpx > 0) ? ((lpx / sup - 1) * 100) : Number(mt.dist_sup_pct || 0);
             var dRes = (res > 0 && lpx > 0) ? ((res / lpx - 1) * 100) : Number(mt.dist_res_pct || 0);
+            var dVw = (vw > 0 && lpx > 0) ? ((lpx / vw - 1) * 100) : Number(mt.dist_vwap_pct || 0);
+            var dE20 = (e20_15 > 0 && lpx > 0) ? ((lpx / e20_15 - 1) * 100) : Number(mt.dist_ema20_15m_pct || 0);
+            var tft = c.tf_trends || {};
+            var h1t = tft.h1 || { dir: (tv.bias === "BULL" ? 1 : (tv.bias === "BEAR" ? -1 : 0)), arrow: (tv.bias === "BULL" ? "▲" : (tv.bias === "BEAR" ? "▼" : "◆")), short_label: (tv.bias === "BULL" ? "偏多" : (tv.bias === "BEAR" ? "偏空" : "震荡")), strength_atr: mt.h1_strength_atr || 0 };
+            var m15t = tft.m15 || { dir: ((mt.dist_ema20_15m_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "偏多" : "偏空"), dev_ema20_pct: mt.dist_ema20_15m_pct || 0 };
+            var m5t = tft.m5 || { dir: ((mt.dist_vwap_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_vwap_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_vwap_pct || 0) >= 0 ? "偏多" : "偏空"), vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
+            var al = tft.alignment || { score: biasArrow, label: tv.bias_label || "等待刷新", tone: (tv.bias === "BULL" ? "up" : (tv.bias === "BEAR" ? "down" : "muted")) };
+            var alPillCls = al.tone === "up" ? "pill-up" : (al.tone === "down" ? "pill-down" : (al.tone === "gold" ? "pill-gold" : ""));
             var isOpening = p5OpenSym === c.sym;
 
             h.push('<div class="card">' +
               '<div class="row-between">' +
               '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong> ' +
-              '<span class="pill ' + biasPill + '">' + biasArrow + ' ' + fmt(mt.h1_strength_atr || 0, 2) + 'A</span></div>' +
+              '<span class="pill ' + alPillCls + '">' + clean(al.score || biasArrow) + '</span></div>' +
               '<div class="row">' +
               '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
               '<span class="num ' + ((c.chg_session_pct || 0) >= 0 ? "up" : "down") + '">' + (c.chg_session_pct != null ? fmtS(c.chg_session_pct, 2) + "%" : "--") + '</span>' +
+              '<a class="btn" href="https://www.binance.com/zh-CN/futures/' + esc(c.sym) + '" target="_blank" rel="noopener">币安图 ↗</a>' +
               '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送" : "静音") + '</button>' +
               '</div></div>' +
               (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
-              '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近4小时5分钟K线走势图"></canvas></div>' +
+              '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近4小时价格轨迹与EMA20走势图"></canvas></div>' +
               '<div class="gauge-box">' +
               '<div class="gauge-labels num">' +
               '<span class="ok-txt" id="p5-dsup-' + esc(c.sym) + '">撑 $' + fmt(sup, dec) + ' (' + fmtS(dSup, 2) + '%)</span>' +
@@ -2173,11 +2273,18 @@
               '<div class="gauge-track"><div class="gauge-fill" id="p5-gf-' + esc(c.sym) + '" style="transform: scaleX(' + (rPos / 100).toFixed(4) + ');"></div>' +
               '<div class="gauge-thumb" id="p5-gt-' + esc(c.sym) + '" style="left: ' + rPos.toFixed(1) + '%;"></div></div>' +
               '</div>' +
-              '<div class="tf-strip num">' +
-              '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + (tv.bias === "BULL" ? "up" : (tv.bias === "BEAR" ? "down" : "warn-txt")) + '">' + biasArrow + '</div><div class="tf-s">' + fmt(mt.h1_strength_atr || 0, 2) + ' ATR</div></div>' +
-              '<div class="tf-cell"><div class="tf-k">15M 均线偏离</div><div class="tf-v ' + ((mt.dist_ema20_15m_pct || 0) >= 0 ? "up" : "down") + '">' + fmtS(mt.dist_ema20_15m_pct || 0, 2) + '%</div><div class="tf-s">' + fmtS(mt.m15_dev_atr || 0, 2) + ' ATR</div></div>' +
-              '<div class="tf-cell"><div class="tf-k">5M 量比/VW</div><div class="tf-v">' + fmt(mt.vol_ratio || 1, 2) + '×</div><div class="tf-s ' + ((mt.dist_vwap_pct || 0) >= 0 ? "up" : "down") + '">VW ' + fmtS(mt.dist_vwap_pct || 0, 2) + '%</div></div>' +
+              '<div class="lvl-grid num">' +
+              '<div class="lvl-cell"><div class="lvl-k">关键支撑</div><div class="lvl-v ok-txt">$' + fmt(sup, dec) + '</div><div class="lvl-s ok-txt" id="p5-lsup-' + esc(c.sym) + '">' + fmtS(dSup, 2) + '%</div></div>' +
+              '<div class="lvl-cell"><div class="lvl-k">时段 VWAP</div><div class="lvl-v">$' + fmt(vw, dec) + '</div><div class="lvl-s ' + (dVw >= 0 ? "up" : "down") + '" id="p5-lvw-' + esc(c.sym) + '">' + fmtS(dVw, 2) + '%</div></div>' +
+              '<div class="lvl-cell"><div class="lvl-k">15m EMA20</div><div class="lvl-v">$' + fmt(e20_15, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
+              '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">+' + fmt(dRes, 2) + '%</div></div>' +
               '</div>' +
+              '<div class="tf-strip num">' +
+              '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
+              '<div class="tf-cell"><div class="tf-k">15M 结构趋势</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(m15t.dev_ema20_pct || 0, 2) + '%</div></div>' +
+              '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
+              '</div>' +
+              '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
               (c.signal_state === "TRIGGERED" && tk ? (
                 '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
                 '<div class="ticket-grid">' +
@@ -2242,7 +2349,8 @@
           '<div class="list-rows" style="margin-top: 8px;">' +
           (closed.length ? closed.slice(0, 40).map(function (t) {
             var fl = (t.flags || []).map(function (x) { return '<span class="pill pill-gold">' + clean(x) + '</span>'; }).join(" ");
-            return '<div><span class="row-text"><strong>' + esc(t.sym) + ' ' + (t.direction === "LONG" ? "做多" : "做空") + ' ' + esc(t.leverage) + 'x</strong>（' + esc(t.entry_bj_time || t.entry_bj_date) + ' -> ' + esc(t.exit_bj_time || "") + '） ' + fl +
+            var cpTag = (t.close_pct && Number(t.close_pct) < 100) ? ('<span class="pill pill-accent">减仓' + esc(t.close_pct) + '%</span> ') : '';
+            return '<div><span class="row-text"><strong>' + esc(t.sym) + ' ' + (t.direction === "LONG" ? "做多" : "做空") + ' ' + esc(t.leverage) + 'x</strong> ' + cpTag + '（' + esc(t.entry_bj_time || t.entry_bj_date) + ' -> ' + esc(t.exit_bj_time || "") + '） ' + fl +
               '<br><span class="muted">$' + fmt(t.entry_price, 2) + ' -> $' + fmt(t.exit_price, 2) + ' | 保证金 ' + fmt(t.margin_u, 0) + 'U | 费 ' + fmt(t.total_fee_u, 2) + 'U | ' + clean(t.reason) + '</span></span>' +
               '<span class="row"><span class="pill ' + (t.net_pnl_u >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(t.net_pnl_u, 2) + ' U' + (t.r_mult != null ? ('（' + fmtS(t.r_mult, 2) + 'R）') : '') + '</span>' +
               '<button type="button" class="btn" data-p5-del-closed="' + esc(t.id) + '">删</button></span></div>';
@@ -2360,13 +2468,39 @@
             var pid = b.getAttribute("data-p5-close-open");
             p5CloseId = p5CloseId === pid ? null : pid;
             renderPerp500();
+            if (p5CloseId) p5UpdateClosePreview(p5CloseId);
+          });
+        });
+        document.querySelectorAll("[data-p5-close-pct]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var pid = b.getAttribute("data-p5-close-id");
+            var pct = b.getAttribute("data-p5-close-pct");
+            if ($("p5-cl-pct-" + pid)) $("p5-cl-pct-" + pid).value = pct;
+            if ($("p5-cl-qty-" + pid)) $("p5-cl-qty-" + pid).value = "";
+            p5UpdateClosePreview(pid);
+          });
+        });
+        document.querySelectorAll("[data-p5-close-input]").forEach(function (inp) {
+          inp.addEventListener("input", function () {
+            var pid = inp.getAttribute("data-p5-close-input");
+            if ($("p5-cl-qty-" + pid)) $("p5-cl-qty-" + pid).value = "";
+            p5UpdateClosePreview(pid);
+          });
+        });
+        document.querySelectorAll("[data-p5-close-qty]").forEach(function (inp) {
+          inp.addEventListener("input", function () {
+            p5UpdateClosePreview(inp.getAttribute("data-p5-close-qty"));
           });
         });
         document.querySelectorAll("[data-p5-close-confirm]").forEach(function (b) {
           b.addEventListener("click", function () {
             var pid = b.getAttribute("data-p5-close-confirm");
+            var qtyV = ($("p5-cl-qty-" + pid) && $("p5-cl-qty-" + pid).value) || "";
+            var pctV = ($("p5-cl-pct-" + pid) && $("p5-cl-pct-" + pid).value) || "100";
             mutatePerp500({
               action: "close", id: pid,
+              close_pct: qtyV ? "" : pctV,
+              close_qty: qtyV,
               exit_price: Number(($("p5-cl-px-" + pid) && $("p5-cl-px-" + pid).value) || 0),
               actual_net_pnl_u: ($("p5-cl-net-" + pid) && $("p5-cl-net-" + pid).value) || "",
               exit_mode: ($("p5-cl-mode-" + pid) && $("p5-cl-mode-" + pid).value) || "TAKER",
