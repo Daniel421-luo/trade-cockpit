@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <title>交易总控台</title>
-  <script>window.__PUBLIC_SEED__ = {"contracts":{"NVDA":{"name":"英伟达","binance":"NVDAUSDT","okx":"NVDA-USDT-SWAP","us":"NVDA"},"SKHYNIX":{"name":"SK海力士 韩股本尊","binance":"SKHYNIXUSDT","okx":"SKHYNIX-USDT-SWAP","us":null},"MU":{"name":"美光","binance":"MUUSDT","okx":"MU-USDT-SWAP","us":"MU"},"SNDK":{"name":"闪迪","binance":"SNDKUSDT","okx":"SNDK-USDT-SWAP","us":"SNDK"},"ANT":{"name":"Anthropic","binance":"ANTUSDT","okx":"ANTHROPIC-USDT-SWAP","us":"ANT"},"AVGO":{"name":"博通","binance":"AVGOUSDT","okx":"AVGO-USDT-SWAP","us":"AVGO"},"AMD":{"name":"AMD","binance":"AMDUSDT","okx":"AMD-USDT-SWAP","us":"AMD"},"GOOGL":{"name":"谷歌","binance":"GOOGLUSDT","okx":"GOOGL-USDT-SWAP","us":"GOOGL"},"META":{"name":"Meta","binance":"METAUSDT","okx":"META-USDT-SWAP","us":"META"},"TSLA":{"name":"特斯拉","binance":"TSLAUSDT","okx":"TSLA-USDT-SWAP","us":"TSLA"},"COHR":{"name":"Coherent","binance":"COHRUSDT","okx":"COHR-USDT-SWAP","us":"COHR"},"LITE":{"name":"Lumentum","binance":"LITEUSDT","okx":"LITE-USDT-SWAP","us":"LITE"},"AAOI":{"name":"应用光电","binance":"AAOIUSDT","okx":"AAOI-USDT-SWAP","us":"AAOI"}},"default_perps":["NVDA","SKHYNIX","MU","SNDK","ANT"],"action_tags":["按规则空仓持币","按买点执行波段","计划外高频刷单","未破均线手痒早卖","跌破止损死扛"],"tech_chains":[{"id":"compute","name":"算力与定制硅片","syms":["AMD","ARM","MRVL","LSCC"]},{"id":"memory","name":"存储与数据底座","syms":["NTAP","PSTG"]},{"id":"optics_net","name":"光互联与高速网络","syms":["ANET","CRDO","ALAB","CLS"]},{"id":"power_energy","name":"AI电力与能源基建","syms":["VRT","VST","CEG","GEV","TLN"]},{"id":"ai_software","name":"AI软件与网络安全","syms":["NTSK","ZS","S","SAIL","PLTR","APP"]},{"id":"space_robotics","name":"商业航天与物理AI","syms":["ASTS","LUNR","JOBY"]}]};</script>
+  <script>window.__PUBLIC_SEED__ = {"contracts":{"NVDA":{"name":"英伟达","binance":"NVDAUSDT","okx":"NVDA-USDT-SWAP","us":"NVDA"},"SKHYNIX":{"name":"SK海力士 韩股本尊","binance":"SKHYNIXUSDT","okx":"SKHYNIX-USDT-SWAP","us":null},"MU":{"name":"美光","binance":"MUUSDT","okx":"MU-USDT-SWAP","us":"MU"},"SNDK":{"name":"闪迪","binance":"SNDKUSDT","okx":"SNDK-USDT-SWAP","us":"SNDK"},"ANT":{"name":"Anthropic","binance":"ANTUSDT","okx":"ANTHROPIC-USDT-SWAP","us":"ANT"},"BTC":{"name":"比特币","binance":"BTCUSDT","okx":"BTC-USDT-SWAP","us":null},"OPENAI":{"name":"OpenAI","binance":"OPENAIUSDT","okx":null,"us":null},"AVGO":{"name":"博通","binance":"AVGOUSDT","okx":"AVGO-USDT-SWAP","us":"AVGO"},"AMD":{"name":"AMD","binance":"AMDUSDT","okx":"AMD-USDT-SWAP","us":"AMD"},"GOOGL":{"name":"谷歌","binance":"GOOGLUSDT","okx":"GOOGL-USDT-SWAP","us":"GOOGL"},"META":{"name":"Meta","binance":"METAUSDT","okx":"META-USDT-SWAP","us":"META"},"TSLA":{"name":"特斯拉","binance":"TSLAUSDT","okx":"TSLA-USDT-SWAP","us":"TSLA"},"COHR":{"name":"Coherent","binance":"COHRUSDT","okx":"COHR-USDT-SWAP","us":"COHR"},"LITE":{"name":"Lumentum","binance":"LITEUSDT","okx":"LITE-USDT-SWAP","us":"LITE"},"AAOI":{"name":"应用光电","binance":"AAOIUSDT","okx":"AAOI-USDT-SWAP","us":"AAOI"}},"default_perps":["NVDA","SKHYNIX","MU","SNDK","ANT","BTC","OPENAI"],"action_tags":["按规则空仓持币","按买点执行波段","计划外高频刷单","未破均线手痒早卖","跌破止损死扛"],"tech_chains":[{"id":"compute","name":"算力与定制硅片","syms":["AMD","ARM","MRVL","LSCC"]},{"id":"memory","name":"存储与数据底座","syms":["NTAP","PSTG"]},{"id":"optics_net","name":"光互联与高速网络","syms":["ANET","CRDO","ALAB","CLS"]},{"id":"power_energy","name":"AI电力与能源基建","syms":["VRT","VST","CEG","GEV","TLN"]},{"id":"ai_software","name":"AI软件与网络安全","syms":["NTSK","ZS","S","SAIL","PLTR","APP"]},{"id":"space_robotics","name":"商业航天与物理AI","syms":["ASTS","LUNR","JOBY"]}]};</script>
   <!--__INJECT_STATE__-->
   <style>
     /* Hallmark · component: terminal · genre: fintech · theme: obsidian-desk · states: 8 · contrast: pass · v5.0.0 */
@@ -424,10 +424,11 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.2</span>
+        <span id="pill-ver" class="pill">v8.3</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="perp500">币安 500U</button>
         </nav>
       </div>
       <div class="row">
@@ -444,6 +445,7 @@
 
     <main id="tab-main" class="stack" style="margin-top: 16px;"></main>
     <section id="tab-journal" class="stack" style="margin-top: 16px;" hidden></section>
+    <section id="tab-perp500" class="stack" style="margin-top: 16px;" hidden></section>
   </div>
 
   <script>
@@ -468,10 +470,12 @@
       var live = { equities: {}, perps: {}, vix: null, ts: null };
       var ws = { binance: {}, okx: {} };
       var urlTab = (new URLSearchParams(location.search).get("tab") || "").trim();
-      var activeTab = urlTab === "journal" ? "journal" : "main";
+      var activeTab = urlTab === "journal" ? "journal" : (urlTab === "perp500" ? "perp500" : "main");
       var expandedChainId = null;
       var closingPosId = null;
       var buyingSym = null;
+      var p5OpenSym = null;
+      var p5CloseId = null;
       var ratchetConfirming = false;
 
       function extractToken(raw) {
@@ -557,7 +561,9 @@
 
       // ───────── 行情与策略数据合并 ─────────
       function perpKeys() {
-        return ((state && state.default_perps) || seed.default_perps || ["NVDA", "SKHYNIX", "MU", "SNDK", "ANT"]).slice();
+        var base = ((state && state.default_perps) || seed.default_perps || ["NVDA", "SKHYNIX", "MU", "SNDK", "ANT", "BTC", "OPENAI"]).slice();
+        ["BTC", "OPENAI", "SKHYNIX", "SNDK", "ANT", "NVDA"].forEach(function (k) { if (base.indexOf(k) < 0) base.push(k); });
+        return base;
       }
       function eqSyms() {
         var s = { SMH: 1, QQQ: 1 };
@@ -1255,6 +1261,395 @@
         renderHeader(mv, s.regime || {});
       }
 
+      // ═════════════════════════ 页签 3：币安 500U 隔离日内沙盒 ═════════════════════════
+      function perp500State() {
+        return (state && state.perp500) || {
+          updated_bj: "--",
+          risk: { initial_capital_u: 500, base_margin_u: 50, a_plus_margin_u: 100, stop_loss_margin_pct: 40, max_leverage: 10, max_trades_per_day: 3, fee_budget_u: 500 },
+          today_trades: 0,
+          max_trades_per_day: 3,
+          ledger: { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, fee_budget_u: 500, halted: false, halted_reason: "", push_overrides: {}, open_positions: [], closed_trades: [] },
+          open_positions: [],
+          closed_summary: { count: 0, win_rate: 0, pf: 0, net_pnl_u: 0, cum_fee_u: 0 },
+          cards: []
+        };
+      }
+
+      function p5LivePx(sym, fallbackPx) {
+        var mv = marketView();
+        var key = sym.replace(/USDT$/, "");
+        if (mv.perps[key] && mv.perps[key].px > 0) return mv.perps[key].px;
+        return fallbackPx;
+      }
+
+      function tickPerp500Prices() {
+        var p5 = perp500State();
+        (p5.cards || []).forEach(function (c) {
+          var lpx = p5LivePx(c.sym, c.live_px);
+          if (lpx > 0) setText("p5-px-" + c.sym, "$" + fmt(lpx, c.sym === "BTCUSDT" ? 1 : 2));
+        });
+        (p5.open_positions || []).forEach(function (p) {
+          var lpx = p5LivePx(p.sym, p.live_px);
+          if (!(lpx > 0)) return;
+          var ep = Number(p.entry_price || 0);
+          var qty = Number(p.qty || 0);
+          var margin = Number(p.margin_u || 50);
+          var side = p.direction === "LONG" ? 1 : -1;
+          var rPx = Math.max(1e-6, Math.abs(ep - Number(p.orig_sl_price || p.sl_price || ep)));
+          var pnl = (lpx - ep) * side * qty;
+          var pnlPct = margin > 0 ? (pnl / margin * 100) : 0;
+          var uR = ((lpx - ep) * side) / rPx;
+          setText("p5-pos-px-" + p.id, "$" + fmt(lpx, p.sym === "BTCUSDT" ? 1 : 2));
+          setText("p5-pos-pnl-" + p.id, fmtS(pnl, 2) + " U（" + fmtS(pnlPct, 1) + "%）", "num " + (pnl >= 0 ? "up" : "down"));
+          setText("p5-pos-ur-" + p.id, fmtS(uR, 2) + "R");
+        });
+        renderHeader(marketView(), (strategyData().regime) || {});
+      }
+
+      function refreshPerp500(force) {
+        var btn = $("p5-scan-btn");
+        if (btn) { btn.disabled = true; btn.textContent = "扫描中..."; }
+        if (isLocalMac) {
+          fetch("/api/perp500/state" + (force ? "?force=1" : "") + "&ts=" + Date.now(), { cache: "no-store" })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (!state) state = {};
+              state.perp500 = d;
+              renderPerp500();
+              stampRefreshTime();
+            })
+            .catch(function () { setText("p5-msg", "刷新失败，请检查代理或网络", "bad-txt"); })
+            .finally(function () { if ($("p5-scan-btn")) { $("p5-scan-btn").disabled = false; $("p5-scan-btn").textContent = "立即扫描 6 标的信号"; } });
+          return;
+        }
+        var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
+        if (!tok) { if (btn) { btn.disabled = false; btn.textContent = "立即扫描 6 标的信号"; } return; }
+        ghGet(tok).then(function (res) {
+          state = fromCloud(res.data);
+          cacheState();
+          renderPerp500();
+          stampRefreshTime();
+        }).catch(function () {
+          setText("p5-msg", "同步云仓失败", "bad-txt");
+        }).finally(function () { if ($("p5-scan-btn")) { $("p5-scan-btn").disabled = false; $("p5-scan-btn").textContent = "立即扫描 6 标的信号"; } });
+      }
+
+      function mutatePerp500(payload, msgId) {
+        if (msgId) setText(msgId, "提交中...");
+        if (isLocalMac) {
+          fetch("/api/perp500/trade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+              if (!res.ok) { if (msgId) setText(msgId, res.d.error || "操作失败", "bad-txt"); else setText("p5-msg", res.d.error || "操作失败", "bad-txt"); return; }
+              p5OpenSym = null;
+              p5CloseId = null;
+              if (!state) state = {};
+              state.perp500 = res.d;
+              renderPerp500();
+              setText(msgId || "p5-msg", "已更新并同步云仓", "ok-txt");
+            })
+            .catch(function () { setText(msgId || "p5-msg", "网络错误", "bad-txt"); });
+          return;
+        }
+        ghPut(function (ud) {
+          var led = ud.perp500_ledger || (ud.perp500 && ud.perp500.ledger) || { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, fee_budget_u: 500, halted: false, halted_reason: "", push_overrides: {}, open_positions: [], closed_trades: [] };
+          var nowIso = new Date().toISOString();
+          var act = payload.action;
+          if (act === "toggle_push") {
+            led.push_overrides = led.push_overrides || {};
+            led.push_overrides[payload.sym] = !!payload.enabled;
+          } else if (act === "reset_sandbox") {
+            led = { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, fee_budget_u: 500, halted: false, halted_reason: "", push_overrides: led.push_overrides || {}, open_positions: [], closed_trades: [] };
+          } else if (act === "open") {
+            if (led.halted) throw new Error("沙盒已熔断");
+            var ordNot = Math.round(Number(payload.qty) * Number(payload.entry_price) * 100) / 100;
+            var feeR = payload.order_type === "LIMIT" ? 0.0002 : 0.0005;
+            led.open_positions = led.open_positions || [];
+            led.open_positions.unshift({
+              id: payload.sym + "_" + Date.now(), sym: payload.sym, direction: payload.direction, order_type: payload.order_type || "LIMIT",
+              entry_price: Number(payload.entry_price), sl_price: Number(payload.sl_price), orig_sl_price: Number(payload.sl_price),
+              tp_price: Number(payload.tp_price), margin_u: Number(payload.margin_u), leverage: Number(payload.leverage),
+              qty: Number(payload.qty), notional_u: ordNot, entry_fee_u: Math.round(ordNot * feeR * 10000) / 10000,
+              entry_ts_ms: Date.now(), entry_bj_date: bjToday(), entry_bj_time: bjIso(bjNow()).slice(5, 16).replace("T", " "), overnight_armed: false
+            });
+          } else if (act === "move_sl") {
+            (led.open_positions || []).forEach(function (p) { if (p.id === payload.id) { p.sl_price = Number(payload.sl_price); if (payload.arm_overnight) p.overnight_armed = true; } });
+          } else if (act === "close") {
+            var tgt = (led.open_positions || []).filter(function (p) { return p.id === payload.id; })[0];
+            if (tgt) {
+              var sgn = tgt.direction === "LONG" ? 1 : -1;
+              var gp = (Number(payload.exit_price) - Number(tgt.entry_price)) * sgn * Number(tgt.qty);
+              var exFee = Number(tgt.qty) * Number(payload.exit_price) * (payload.exit_mode === "MAKER" ? 0.0002 : 0.0005);
+              var totFee = Number(tgt.entry_fee_u || 0) + exFee;
+              var net = gp - totFee;
+              var rU = Math.abs(Number(tgt.entry_price) - Number(tgt.orig_sl_price || tgt.sl_price)) * Number(tgt.qty);
+              led.equity_u = Math.round((Number(led.equity_u || 500) + net) * 100) / 100;
+              led.cum_fee_u = Math.round((Number(led.cum_fee_u || 0) + totFee) * 100) / 100;
+              if (led.equity_u < 50) { led.halted = true; led.halted_reason = "沙盒余额低于 50 U"; }
+              led.open_positions = led.open_positions.filter(function (p) { return p.id !== payload.id; });
+              led.closed_trades = led.closed_trades || [];
+              led.closed_trades.unshift({
+                id: tgt.id, sym: tgt.sym, direction: tgt.direction, entry_price: tgt.entry_price, exit_price: Number(payload.exit_price),
+                qty: tgt.qty, margin_u: tgt.margin_u, leverage: tgt.leverage, gross_pnl_u: Math.round(gp * 100) / 100,
+                total_fee_u: Math.round(totFee * 100) / 100, net_pnl_u: Math.round(net * 100) / 100,
+                r_mult: rU > 0 ? Math.round((net / rU) * 100) / 100 : 0, reason: payload.reason || "手机平仓",
+                entry_bj_date: tgt.entry_bj_date, entry_bj_time: tgt.entry_bj_time, exit_bj_time: bjIso(bjNow()).slice(5, 16).replace("T", " ")
+              });
+            }
+          }
+          led.updated_at = nowIso;
+          ud.perp500_ledger = led;
+          if (ud.perp500) {
+            ud.perp500.ledger = led;
+            ud.perp500.open_positions = led.open_positions;
+          }
+        }, "sync(mobile v8.3): perp500").then(function (ud) {
+          p5OpenSym = null;
+          p5CloseId = null;
+          state.perp500 = ud.perp500;
+          cacheState();
+          renderPerp500();
+          setText(msgId || "p5-msg", "已同步至私有云仓", "ok-txt");
+        }).catch(function (e) { setText(msgId || "p5-msg", String(e && e.message) || "同步失败", "bad-txt"); });
+      }
+
+      function renderPerp500() {
+        var p5 = perp500State();
+        var led = p5.ledger || {};
+        var risk = p5.risk || {};
+        var eq = Number(led.equity_u != null ? led.equity_u : 500);
+        var initEq = Number(led.initial_capital_u != null ? led.initial_capital_u : 500);
+        var netPnl = eq - initEq;
+        var cumFee = Number(led.cum_fee_u || 0);
+        var opens = p5.open_positions || led.open_positions || [];
+        var closed = led.closed_trades || [];
+        var cs = p5.closed_summary || {};
+        var cards = p5.cards || [];
+        var h = [];
+
+        // 1. 隔离沙盒顶部仪表盘
+        var heroCls = led.halted ? "state-stop" : (p5.today_trades >= (p5.max_trades_per_day || 3) ? "state-wait" : "state-go");
+        h.push('<section class="panel hero ' + heroCls + '">' +
+          '<div class="row-between">' +
+          '<div style="flex: 1 1 320px; min-width: 0;">' +
+          '<div class="hero-title">币安 500U 隔离日内沙盒' + (led.halted ? '（已熔断停手）' : '') + '</div>' +
+          '<div class="hero-sub">独立资金池 · 绝不碰美股主仓 | 韩盘海力士 08:00-14:30 / 美盘夜场 17:00-24:00 | 50U(A+100U) · 止损-40%保证金 · 最高10x</div>' +
+          '</div>' +
+          '<div class="row"><button type="button" class="btn btn-primary" id="p5-scan-btn">立即扫描 6 标的信号</button><span id="p5-msg" class="muted"></span></div>' +
+          '</div>' +
+          '<div class="cards" style="margin-top: 12px;">' +
+          '<div class="card"><div class="kv-label">沙盒实时权益（500U起）</div><div class="kv-val num">' + fmt(eq, 2) + ' U</div><div class="num ' + (netPnl >= 0 ? "up" : "down") + '">累计 ' + fmtS(netPnl, 2) + ' U（' + fmtS((netPnl / Math.max(1, initEq)) * 100, 1) + '%）</div></div>' +
+          '<div class="card"><div class="kv-label">今日开仓次数</div><div class="kv-val num">' + (p5.today_trades || 0) + ' / ' + (p5.max_trades_per_day || 3) + '</div><div class="muted">超 3 笔自动锁单</div></div>' +
+          '<div class="card"><div class="kv-label">累计手续费预算</div><div class="kv-val num">' + fmt(cumFee, 1) + ' / ' + fmt(risk.fee_budget_u || 500, 0) + ' U</div><div class="muted">占本金 ' + fmt(cumFee / Math.max(1, initEq) * 100, 1) + '%</div></div>' +
+          '<div class="card"><div class="kv-label">已平仓战绩（' + (cs.count || closed.length) + ' 笔）</div><div class="kv-val num">PF ' + fmt(cs.pf || 0, 2) + '</div><div class="muted num">胜率 ' + fmt(cs.win_rate || 0, 1) + '% | 更新 ' + esc((p5.updated_bj || "--").slice(11)) + '</div></div>' +
+          '</div>' +
+          (led.halted ? '<div class="banner banner-stop" style="margin-top: 10px;">' + clean(led.halted_reason || "触发 500U 熔断停手线") + '</div>' : '') +
+          '</section>');
+
+        // 2. 当前持仓盯盘（仅开仓时显示）
+        if (opens.length) {
+          h.push('<section class="panel"><div class="panel-head"><h2>沙盒当前持仓（紧盯 -40% 止损与 +0.8R 过夜利润垫）</h2>' +
+            '<span class="muted">海力士 14:30 / 晚盘 24:00 截断：未达垫全清</span></div><div class="stack">');
+          opens.forEach(function (p) {
+            var lpx = p5LivePx(p.sym, p.live_px);
+            var side = p.direction === "LONG" ? 1 : -1;
+            var ep = Number(p.entry_price || 0);
+            var qty = Number(p.qty || 0);
+            var margin = Number(p.margin_u || 50);
+            var rPx = Math.max(1e-6, Math.abs(ep - Number(p.orig_sl_price || p.sl_price || ep)));
+            var pnl = (lpx - ep) * side * qty;
+            var pnlPct = margin > 0 ? (pnl / margin * 100) : 0;
+            var uR = ((lpx - ep) * side) / rPx;
+            var dec = p.sym === "BTCUSDT" ? 1 : 2;
+            var isClosing = p5CloseId === p.id;
+            h.push('<div class="card">' +
+              '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.name || "") + '</strong> ' +
+              '<span class="pill ' + (side === 1 ? "pill-up" : "pill-down") + '">' + (side === 1 ? "做多" : "做空") + ' ' + esc(p.leverage) + 'x</span> ' +
+              (p.overnight_armed ? '<span class="pill pill-accent">已锁保本过夜</span>' : '<span class="pill">' + esc(p.cutoff || "24:00") + '截断</span>') + '</div>' +
+              '<div class="num ' + (pnl >= 0 ? "up" : "down") + '" id="p5-pos-pnl-' + esc(p.id) + '"><strong>' + fmtS(pnl, 2) + ' U（' + fmtS(pnlPct, 1) + '%）</strong></div></div>' +
+              '<div class="ticket-grid">' +
+              '<div><div class="kv-label">入场均价</div><div class="kv-val">$' + fmt(ep, dec) + '</div></div>' +
+              '<div><div class="kv-label">最新价格</div><div class="kv-val" id="p5-pos-px-' + esc(p.id) + '">$' + fmt(lpx, dec) + '</div></div>' +
+              '<div><div class="kv-label">硬止损(-40%)</div><div class="kv-val bad-txt">$' + fmt(p.sl_price, dec) + '</div></div>' +
+              '<div><div class="kv-label">止盈目标</div><div class="kv-val ok-txt">$' + fmt(p.tp_price, dec) + '</div></div>' +
+              '<div><div class="kv-label">保证金 / 数量</div><div class="kv-val">' + fmt(margin, 0) + 'U / ' + fmt(qty, p.sym === "BTCUSDT" ? 3 : 2) + '</div></div>' +
+              '<div><div class="kv-label">当前浮盈 R</div><div class="kv-val" id="p5-pos-ur-' + esc(p.id) + '">' + fmtS(uR, 2) + 'R</div></div>' +
+              '</div>' +
+              (p.cushion_ready ? '<div class="banner banner-go" style="margin-top: 10px;">浮盈已达 +' + fmt(p.cushion_r, 1) + 'R 利润垫！可在币安把止损推至保本 $' + fmt(p.breakeven_sl_px, dec) + ' 安心过夜。</div>' : '') +
+              (p.cutoff_warn ? '<div class="banner banner-stop" style="margin-top: 10px;">' + clean(p.cutoff_note) + '</div>' : '') +
+              '<div class="row" style="margin-top: 10px;">' +
+              (p.cushion_ready && p.breakeven_sl_px ? '<button type="button" class="btn btn-primary" data-p5-movesl="' + esc(p.id) + '" data-p5-sl="' + esc(p.breakeven_sl_px) + '">标记已推保本止损 $' + fmt(p.breakeven_sl_px, dec) + '</button>' : '') +
+              '<button type="button" class="btn" data-p5-close-open="' + esc(p.id) + '">' + (isClosing ? "收起平仓单" : "平仓结算") + '</button>' +
+              '</div>' +
+              (isClosing ? '<div class="ticket"><div class="form-grid">' +
+                '<div class="field"><label for="p5-cl-px-' + esc(p.id) + '">实际平仓价</label><input id="p5-cl-px-' + esc(p.id) + '" class="input" type="number" step="0.01" value="' + esc(lpx) + '"></div>' +
+                '<div class="field"><label for="p5-cl-mode-' + esc(p.id) + '">平仓方式</label><select id="p5-cl-mode-' + esc(p.id) + '" class="input"><option value="MAKER">Maker 限价止盈 (0.02%)</option><option value="TAKER">Taker 止损/市价全清 (0.05%)</option></select></div>' +
+                '<div class="field"><label for="p5-cl-rsn-' + esc(p.id) + '">平仓原因</label><input id="p5-cl-rsn-' + esc(p.id) + '" class="input" value="' + (pnl >= 0 ? "止盈/截断落袋" : "触及-40%止损/到点全清") + '"></div>' +
+                '</div><div class="row" style="margin-top: 10px;"><button type="button" class="btn btn-primary" data-p5-close-confirm="' + esc(p.id) + '">确认平仓记入 500U 账本</button></div></div>' : '') +
+              '</div>');
+          });
+          h.push('</div></section>');
+        }
+
+        // 3. 6 只标的实时多周期信号卡片（按 绿灯主力 / 黄灯轻仓 / 红灯警示 展示）
+        var groups = [
+          { tier: "green", title: "绿灯主力（样本内外双过线 · 默认 Bark 推送 · 支持 +0.8R 过夜与 A+100U）", pill: "pill-up" },
+          { tier: "yellow", title: "黄灯轻仓（试水观察 · 锁死 50U · 24:00 必清不过夜 · 默认关推送）", pill: "pill-gold" },
+          { tier: "red", title: "红灯警示（回测未过线 · 仅参考点位 · 严防手续费磨损）", pill: "pill-down" }
+        ];
+        groups.forEach(function (grp) {
+          var sub = cards.filter(function (c) { return c.tier === grp.tier; });
+          if (!sub.length) return;
+          h.push('<section class="panel"><div class="panel-head"><h2>' + esc(grp.title) + '</h2><span class="pill ' + grp.pill + '">' + sub.length + ' 只</span></div><div class="grid-2">');
+          sub.forEach(function (c) {
+            var dec = c.sym === "BTCUSDT" ? 1 : 2;
+            var lpx = p5LivePx(c.sym, c.live_px);
+            var tk = c.ticket;
+            var mtf = c.mtf || {};
+            var stCls = c.signal_state === "TRIGGERED" ? "banner-go" : (c.signal_state === "BLOCKED" ? "banner-stop" : "banner-wait");
+            var stLbl = c.signal_state === "TRIGGERED" ? ("立即触发 · " + (tk && tk.direction === "LONG" ? "做多" : "做空"))
+              : (c.signal_state === "SETUP_WATCH" ? "结构就绪 · 盯 5m 触发"
+                : (c.signal_state === "BLOCKED" ? "风控拦截" : "空仓观望"));
+            var isOpening = p5OpenSym === c.sym;
+
+            h.push('<div class="card">' +
+              '<div class="row-between"><div><strong>' + esc(c.sym) + ' ' + clean(c.name) + '</strong> ' +
+              '<span class="pill ' + grp.pill + '">' + clean(c.tier_label) + '</span></div>' +
+              '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送开" : "推送关") + '</button></div>' +
+              '<div class="muted" style="margin-top: 4px;">' + clean(c.backtest_badge) + ' | 时段 ' + esc(c.entry_window) + ' (截断 ' + esc(c.cutoff) + ')</div>' +
+              '<div class="row-between" style="margin-top: 8px;">' +
+              '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
+              '<span class="muted num">' + clean(c.session_status) + (c.chg_session_pct != null ? (' | 时段 ' + fmtS(c.chg_session_pct, 2) + '%') : '') + '</span>' +
+              '</div>' +
+              (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
+              '<div class="banner ' + stCls + '" style="margin-top: 8px;">' + clean(stLbl) + (tk ? (' — ' + clean(tk.reason_text)) : '') + '</div>' +
+              '<div class="list-rows" style="margin-top: 6px;">' +
+              '<div><span class="row-text"><span class="muted">1h 定向：</span><strong>' + clean(mtf.h1_trend || "--") + '</strong>（' + clean(mtf.h1_detail || "") + '）</span></div>' +
+              '<div><span class="row-text"><span class="muted">15m 结构：</span><strong>' + clean(mtf.m15_struct || "--") + '</strong>（' + clean(mtf.m15_detail || "") + '）</span></div>' +
+              '<div><span class="row-text"><span class="muted">5m 触发：</span><strong>' + clean(mtf.m5_trigger || "--") + '</strong>（' + clean(mtf.m5_detail || "") + '）</span></div>' +
+              '</div>' +
+              (tk ? (
+                '<div class="ticket">' +
+                '<div class="row-between"><strong>' + (tk.direction === "LONG" ? "做多参考单" : "做空参考单") + '（' + clean(tk.order_label) + ' | 有效至 ' + esc(tk.valid_until_bj) + '）</strong>' +
+                '<span class="pill ' + (tk.is_a_plus ? "pill-up" : "") + '">' + (tk.is_a_plus ? "A+ 信号 100U" : "常规 50U") + '</span></div>' +
+                '<div class="ticket-grid">' +
+                '<div><div class="kv-label">限价挂单</div><div class="kv-val">$' + fmt(tk.entry_price, dec) + '</div></div>' +
+                '<div><div class="kv-label">硬止损(-40%)</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + '</div></div>' +
+                '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
+                '<div><div class="kv-label">杠杆 / 数量</div><div class="kv-val">' + esc(tk.leverage) + 'x / ' + fmt(tk.qty, c.sym === "BTCUSDT" ? 3 : 2) + '</div></div>' +
+                '<div><div class="kv-label">名义 / 止损距</div><div class="kv-val">' + fmt(tk.notional_u, 0) + 'U / ' + fmt(tk.stop_dist_pct, 2) + '%</div></div>' +
+                '<div><div class="kv-label">风险 / 目标赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 1) + ' / +' + fmt(tk.target_profit_u, 1) + 'U</div></div>' +
+                '</div>' +
+                '<div class="muted" style="margin-top: 8px;">' + clean(tk.cutoff_rule_text) + '</div>' +
+                '</div>'
+              ) : '') +
+              (c.risk_warning ? '<div class="banner ' + (c.tier === "red" ? "banner-stop" : "banner-wait") + '" style="margin-top: 8px;">风险提示：' + clean(c.risk_warning) + '</div>' : '') +
+              '<div class="row" style="margin-top: 10px;">' +
+              '<button type="button" class="btn" data-p5-open-form="' + esc(c.sym) + '">' + (isOpening ? "收起下单记录" : "我已在币安成交 · 记入盯盘") + '</button>' +
+              '</div>' +
+              (isOpening ? (
+                '<form class="ticket stack" data-p5-submit-open="' + esc(c.sym) + '">' +
+                '<strong>登记 ' + esc(c.sym) + ' 实盘持仓（独立于美股账本）</strong>' +
+                '<div class="form-grid">' +
+                '<div class="field"><label for="p5o-dir-' + esc(c.sym) + '">方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + (tk && tk.direction === "LONG" ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + (tk && tk.direction === "SHORT" ? " selected" : "") + '>做空 SHORT</option></select></div>' +
+                '<div class="field"><label for="p5o-px-' + esc(c.sym) + '">成交价格</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="' + (c.sym === "BTCUSDT" ? "0.1" : "0.01") + '" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
+                '<div class="field"><label for="p5o-sl-' + esc(c.sym) + '">止损价格</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="' + (c.sym === "BTCUSDT" ? "0.1" : "0.01") + '" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
+                '<div class="field"><label for="p5o-tp-' + esc(c.sym) + '">止盈价格</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="' + (c.sym === "BTCUSDT" ? "0.1" : "0.01") + '" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
+                '<div class="field"><label for="p5o-lev-' + esc(c.sym) + '">杠杆(1-10x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" max="10" value="' + esc((tk && tk.leverage) || 5) + '"></div>' +
+                '<div class="field"><label for="p5o-mgn-' + esc(c.sym) + '">保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" min="5" max="100" step="1" value="' + esc((tk && tk.margin_u) || 50) + '"></div>' +
+                '<div class="field"><label for="p5o-qty-' + esc(c.sym) + '">数量</label><input id="p5o-qty-' + esc(c.sym) + '" class="input" type="number" step="' + (c.sym === "BTCUSDT" ? "0.001" : "0.01") + '" value="' + esc((tk && tk.qty) || "") + '"></div>' +
+                '<div class="field"><label for="p5o-ord-' + esc(c.sym) + '">成交方式</label><select id="p5o-ord-' + esc(c.sym) + '" class="input"><option value="LIMIT">Maker限价(0.02%)</option><option value="MARKET">Taker市价(0.05%)</option></select></div>' +
+                '</div>' +
+                '<div class="row"><button type="submit" class="btn btn-primary">确认登记</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div>' +
+                '</form>'
+              ) : '') +
+              '</div>');
+          });
+          h.push('</div></section>');
+        });
+
+        // 4. 沙盒历史成交流水（折叠）
+        h.push('<details class="panel fold"><summary>500U 沙盒历史平仓记录（' + closed.length + ' 笔 | 净盈亏 ' + fmtS(netPnl, 2) + ' U）</summary>' +
+          '<div class="list-rows" style="margin-top: 8px;">' +
+          (closed.length ? closed.slice(0, 30).map(function (t) {
+            return '<div><span class="row-text"><strong>' + esc(t.sym) + ' ' + (t.direction === "LONG" ? "做多" : "做空") + ' ' + esc(t.leverage) + 'x</strong>（' + esc(t.entry_bj_time) + ' -> ' + esc(t.exit_bj_time) + '）' +
+              '<br><span class="muted">$' + fmt(t.entry_price, 2) + ' -> $' + fmt(t.exit_price, 2) + ' | 费 ' + fmt(t.total_fee_u, 2) + 'U | ' + clean(t.reason) + '</span></span>' +
+              '<span class="pill ' + (t.net_pnl_u >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(t.net_pnl_u, 2) + ' U（' + fmtS(t.r_mult, 2) + 'R）</span></div>';
+          }).join("") : '<div><span class="muted">尚无平仓流水</span></div>') +
+          '</div><div class="row" style="margin-top: 10px;"><button type="button" class="btn" id="p5-reset-btn">重置 500U 沙盒起点</button></div></details>');
+
+        $("tab-perp500").innerHTML = h.join("");
+        bindPerp500();
+        tickPerp500Prices();
+      }
+
+      function bindPerp500() {
+        var scanBtn = $("p5-scan-btn");
+        if (scanBtn) scanBtn.addEventListener("click", function () { refreshPerp500(true); });
+        document.querySelectorAll("[data-p5-push]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            mutatePerp500({ action: "toggle_push", sym: b.getAttribute("data-p5-push"), enabled: b.getAttribute("data-p5-on") === "1" });
+          });
+        });
+        document.querySelectorAll("[data-p5-open-form]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var sym = b.getAttribute("data-p5-open-form");
+            p5OpenSym = p5OpenSym === sym ? null : sym;
+            renderPerp500();
+          });
+        });
+        document.querySelectorAll("[data-p5-submit-open]").forEach(function (fm) {
+          fm.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            var sym = fm.getAttribute("data-p5-submit-open");
+            mutatePerp500({
+              action: "open",
+              sym: sym,
+              direction: $("p5o-dir-" + sym).value,
+              entry_price: Number($("p5o-px-" + sym).value || 0),
+              sl_price: Number($("p5o-sl-" + sym).value || 0),
+              tp_price: Number($("p5o-tp-" + sym).value || 0),
+              leverage: Number($("p5o-lev-" + sym).value || 5),
+              margin_u: Number($("p5o-mgn-" + sym).value || 50),
+              qty: Number($("p5o-qty-" + sym).value || 0),
+              order_type: $("p5o-ord-" + sym).value
+            }, "p5o-msg-" + sym);
+          });
+        });
+        document.querySelectorAll("[data-p5-movesl]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            mutatePerp500({ action: "move_sl", id: b.getAttribute("data-p5-movesl"), sl_price: Number(b.getAttribute("data-p5-sl")), arm_overnight: true });
+          });
+        });
+        document.querySelectorAll("[data-p5-close-open]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var pid = b.getAttribute("data-p5-close-open");
+            p5CloseId = p5CloseId === pid ? null : pid;
+            renderPerp500();
+          });
+        });
+        document.querySelectorAll("[data-p5-close-confirm]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var pid = b.getAttribute("data-p5-close-confirm");
+            mutatePerp500({
+              action: "close",
+              id: pid,
+              exit_price: Number(($("p5-cl-px-" + pid) && $("p5-cl-px-" + pid).value) || 0),
+              exit_mode: ($("p5-cl-mode-" + pid) && $("p5-cl-mode-" + pid).value) || "TAKER",
+              reason: ($("p5-cl-rsn-" + pid) && $("p5-cl-rsn-" + pid).value) || "规则平仓"
+            });
+          });
+        });
+        var rstBtn = $("p5-reset-btn");
+        if (rstBtn) {
+          rstBtn.addEventListener("click", function () {
+            if (window.confirm("确认把 500U 币安沙盒账本重置回 500.00 U？不影响美股主账户。")) {
+              mutatePerp500({ action: "reset_sandbox" });
+            }
+          });
+        }
+      }
+
       // ───────── 白名单、持仓与一键打卡双端同步 ─────────
       function quickCheckIn(tag) {
         var btn = $("tonight-cta-btn");
@@ -1895,6 +2290,7 @@
           if (document.hidden) return;
           (isLocalMac ? pollMac() : pullTencent()).then(function () {
             if (activeTab === "main") tickMainPrices();
+            else if (activeTab === "perp500") tickPerp500Prices();
             else renderHeader(marketView(), (strategyData().regime) || {});
           });
         };
@@ -1903,6 +2299,7 @@
         setInterval(function () {
           if (document.hidden) return;
           if (activeTab === "main") tickMainPrices();
+          else if (activeTab === "perp500") tickPerp500Prices();
         }, 1000);
         document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
       }
@@ -1958,6 +2355,7 @@
         return {
           v: 5, equity: ud.equity, plan: ud.plan || {}, whitelist: ud.whitelist || null, strategy: ud.strategy || null,
           us_positions: ud.us_positions || { open: [], closed: [] },
+          perp500: ud.perp500 || null,
           journals: ud.journals || [], fee_audit: ud.fee_audit || {}, sheets: ud.sheets || { daily: null, weekly: null, errors: [] },
           market_snapshot: ud.market_snapshot || {}, contracts: seed.contracts || CONTRACTS, default_perps: seed.default_perps,
           tech_chains: seed.tech_chains || []
@@ -1968,11 +2366,14 @@
       }
 
       function switchTab(t) {
-        activeTab = t === "journal" ? "journal" : "main";
+        activeTab = t === "journal" ? "journal" : (t === "perp500" ? "perp500" : "main");
         document.querySelectorAll(".tab-btn").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === activeTab ? "true" : "false"); });
         $("tab-main").hidden = activeTab !== "main";
         $("tab-journal").hidden = activeTab !== "journal";
-        if (activeTab === "journal") renderJournal(); else renderMain();
+        $("tab-perp500").hidden = activeTab !== "perp500";
+        if (activeTab === "journal") renderJournal();
+        else if (activeTab === "perp500") renderPerp500();
+        else renderMain();
       }
       document.querySelectorAll(".tab-btn").forEach(function (b) {
         b.addEventListener("click", function () { switchTab(b.getAttribute("data-tab")); });
@@ -1991,6 +2392,13 @@
             setTimeout(function () { refreshBtn.textContent = "刷新"; }, 1500);
           };
           if (isLocalMac) {
+            if (activeTab === "perp500") {
+              fetch("/api/perp500/state?force=1&ts=" + Date.now(), { cache: "no-store" })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (!state) state = {}; state.perp500 = d; renderPerp500(); done(true); })
+                .catch(function () { done(false); });
+              return;
+            }
             fetch("/api/v4/state?ts=" + Date.now(), { cache: "no-store" })
               .then(function (r) { return r.json(); })
               .then(function (d) { state = d; return pollMac(); })
