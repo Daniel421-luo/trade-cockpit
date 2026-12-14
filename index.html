@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.6.2</span>
+        <span id="pill-ver" class="pill">v8.6.3</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1727,9 +1727,9 @@
               var rp = Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100));
               setText("p5-rpos-" + c.sym, "区间 " + fmt(rp, 0) + "%");
               setText("p5-dsup-" + c.sym, "撑 $" + fmt(sup, dec) + " (" + fmtS((lpx / sup - 1) * 100, 2) + "%)");
-              setText("p5-dres-" + c.sym, "压 $" + fmt(res, dec) + " (+" + fmt((res / lpx - 1) * 100, 2) + "%)");
+              setText("p5-dres-" + c.sym, "压 $" + fmt(res, dec) + " (" + fmtS((res / lpx - 1) * 100, 2) + "%)");
               setText("p5-lsup-" + c.sym, fmtS((lpx / sup - 1) * 100, 2) + "%");
-              setText("p5-lres-" + c.sym, "+" + fmt((res / lpx - 1) * 100, 2) + "%");
+              setText("p5-lres-" + c.sym, fmtS((res / lpx - 1) * 100, 2) + "%");
               var gf = $("p5-gf-" + c.sym), gt = $("p5-gt-" + c.sym);
               if (gf) gf.style.transform = "scaleX(" + (rp / 100).toFixed(4) + ")";
               if (gt) gt.style.left = rp.toFixed(1) + "%";
@@ -2293,7 +2293,7 @@
               '<div class="gauge-labels num">' +
               '<span class="ok-txt" id="p5-dsup-' + esc(c.sym) + '">撑 $' + fmt(sup, dec) + ' (' + fmtS(dSup, 2) + '%)</span>' +
               '<strong id="p5-rpos-' + esc(c.sym) + '">区间 ' + fmt(rPos, 0) + '%</strong>' +
-              '<span class="bad-txt" id="p5-dres-' + esc(c.sym) + '">压 $' + fmt(res, dec) + ' (+' + fmt(dRes, 2) + '%)</span>' +
+              '<span class="bad-txt" id="p5-dres-' + esc(c.sym) + '">压 $' + fmt(res, dec) + ' (' + fmtS(dRes, 2) + '%)</span>' +
               '</div>' +
               '<div class="gauge-track"><div class="gauge-fill" id="p5-gf-' + esc(c.sym) + '" style="transform: scaleX(' + (rPos / 100).toFixed(4) + ');"></div>' +
               '<div class="gauge-thumb" id="p5-gt-' + esc(c.sym) + '" style="left: ' + rPos.toFixed(1) + '%;"></div></div>' +
@@ -2302,7 +2302,7 @@
               '<div class="lvl-cell"><div class="lvl-k">关键支撑</div><div class="lvl-v ok-txt">$' + fmt(sup, dec) + '</div><div class="lvl-s ok-txt" id="p5-lsup-' + esc(c.sym) + '">' + fmtS(dSup, 2) + '%</div></div>' +
               '<div class="lvl-cell"><div class="lvl-k">时段 VWAP</div><div class="lvl-v">$' + fmt(vw, dec) + '</div><div class="lvl-s ' + (dVw >= 0 ? "up" : "down") + '" id="p5-lvw-' + esc(c.sym) + '">' + fmtS(dVw, 2) + '%</div></div>' +
               '<div class="lvl-cell"><div class="lvl-k">15m EMA20</div><div class="lvl-v">$' + fmt(e20_15, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
-              '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">+' + fmt(dRes, 2) + '%</div></div>' +
+              '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
               '</div>' +
               '<div class="tf-strip num">' +
               '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
@@ -2310,7 +2310,7 @@
               '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
               '</div>' +
               '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
-              (c.signal_state === "TRIGGERED" && tk ? (
+              (c.signal_state === "TRIGGERED" && tk && !(lpx > 0 && ((tk.side === 1 && lpx <= tk.sl_price) || (tk.side === -1 && lpx >= tk.sl_price))) ? (
                 '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
                 '<div class="ticket-grid">' +
                 '<div><div class="kv-label">挂单</div><div class="kv-val">$' + fmt(tk.entry_price, dec) + '</div></div>' +
