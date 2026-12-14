@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.7.1</span>
+        <span id="pill-ver" class="pill">v8.7.2</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1841,26 +1841,10 @@
         return lo;
       }
 
-      function p5RecomputeCardFromKlines(card, raw) {
-        if (!Array.isArray(raw) || raw.length < 150) return false;
+      function p5RecomputeCardFromTfs(card, bars, b15, b1h, livePx) {
+        if (!bars || bars.length < 60 || !b15 || b15.length < 55 || !b1h || b1h.length < 55 || !(livePx > 0)) return false;
         var nowMs = Date.now();
-        var bars = [], livePx = null;
-        for (var k = 0; k < raw.length; k++) {
-          var r = raw[k];
-          var ts = Number(r[0]), o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5]);
-          livePx = c;
-          if (ts + 300000 <= nowMs) {
-            var bjD = new Date(ts + 8 * 3600000);
-            bars.push({
-              ts: ts, close_ts: ts + 300000, o: o, h: h, l: l, c: c, v: v,
-              bj_hm: bjD.getUTCHours() * 60 + bjD.getUTCMinutes(),
-              bj_wd: (bjD.getUTCDay() + 6) % 7
-            });
-          }
-        }
-        if (bars.length < 120 || !(livePx > 0)) return false;
         var ind5 = p5CalcInd(bars);
-        var b15 = p5AggTf(bars, 900000), b1h = p5AggTf(bars, 3600000);
         var ind15 = p5CalcInd(b15), ind1h = p5CalcInd(b1h);
         var c15 = b15.map(function (x) { return x.close_ts; });
         var c1h = b1h.map(function (x) { return x.close_ts; });
@@ -1958,7 +1942,6 @@
           h1_strength_atr: h1Obj.strength_atr,
           vol_ratio: m5Obj.vol_ratio
         };
-        // Clear any stale server ticket when client recomputed fresh klines
         if (card.signal_state === "TRIGGERED" && card.ticket) {
           var tk = card.ticket;
           var expired = tk.signal_close_ts && (nowMs - Number(tk.signal_close_ts) > 35 * 60 * 1000);
@@ -1970,35 +1953,96 @@
         return true;
       }
 
-      var p5ClientBusy = false;
+      function p5RecomputeCardFromKlines(card, raw) {
+        if (!Array.isArray(raw) || raw.length < 150) return false;
+        var nowMs = Date.now();
+        var bars = [], livePx = null;
+        for (var k = 0; k < raw.length; k++) {
+          var r = raw[k];
+          var ts = Number(r[0]), o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5]);
+          livePx = c;
+          if (ts + 300000 <= nowMs) {
+            bars.push({ ts: ts, close_ts: ts + 300000, o: o, h: h, l: l, c: c, v: v });
+          }
+        }
+        return p5RecomputeCardFromTfs(card, bars, p5AggTf(bars, 900000), p5AggTf(bars, 3600000), livePx);
+      }
+
+      function p5OkxInstId(sym) {
+        var mp = { SKHYNIXUSDT: "SKHYNIX-USDT-SWAP", SNDKUSDT: "SNDK-USDT-SWAP", ANTUSDT: "ANTHROPIC-USDT-SWAP", BTCUSDT: "BTC-USDT-SWAP", XAUUSDT: "XAU-USDT-SWAP", NVDAUSDT: "NVDA-USDT-SWAP" };
+        return mp[sym] || (sym.replace(/USDT$/, "") + "-USDT-SWAP");
+      }
+
+      function p5ParseOkxBars(rows, tfMs) {
+        var out = [], livePx = null, nowMs = Date.now();
+        if (!Array.isArray(rows) || !rows.length) return { bars: out, livePx: null };
+        for (var i = rows.length - 1; i >= 0; i--) {
+          var r = rows[i];
+          var ts = Number(r[0]), o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5]);
+          livePx = c;
+          if (ts + tfMs <= nowMs) out.push({ ts: ts, close_ts: ts + tfMs, o: o, h: h, l: l, c: c, v: v });
+        }
+        return { bars: out, livePx: livePx };
+      }
+
+      function p5FetchWithTimeout(url, ms) {
+        var ctrl = new AbortController();
+        var tm = setTimeout(function () { ctrl.abort(); }, ms || 8000);
+        return fetch(url, { signal: ctrl.signal, cache: "no-store" })
+          .then(function (r) { clearTimeout(tm); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .catch(function (e) { clearTimeout(tm); throw e; });
+      }
+
+      var p5ClientInflight = null;
       function p5ClientRefreshBinance() {
-        if (isLocalMac || isStaticPreview || p5ClientBusy) return Promise.resolve(false);
+        if (isLocalMac || isStaticPreview) return Promise.resolve(false);
+        if (p5ClientInflight) return p5ClientInflight;
         var p5 = perp500State();
         var cards = p5.cards || [];
         if (!cards.length) return Promise.resolve(false);
-        p5ClientBusy = true;
+        var lastErr = "";
+        var usedSrc = "";
         var fetchOne = function (c) {
-          var ctrl = new AbortController();
-          var tm = setTimeout(function () { ctrl.abort(); }, 9000);
-          return fetch("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=1000", { signal: ctrl.signal, cache: "no-store" })
-            .then(function (r) { clearTimeout(tm); return r.ok ? r.json() : null; })
+          return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 8000)
             .then(function (raw) {
-              var ok = raw ? p5RecomputeCardFromKlines(c, raw) : false;
-              if (ok && c.live_px > 0) {
-                var key = c.sym.replace(/USDT$/, "");
-                ws.binance[key] = { px: c.live_px, t: Date.now() };
+              var ok = p5RecomputeCardFromKlines(c, raw);
+              if (ok) {
+                usedSrc = usedSrc || "币安直连";
+                ws.binance[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() };
+                return true;
               }
-              return ok;
+              throw new Error("样本不足");
             })
-            .catch(function () { clearTimeout(tm); return false; });
+            .catch(function (errBn) {
+              var inst = p5OkxInstId(c.sym);
+              return Promise.all([
+                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=5m&limit=100", 8000),
+                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=15m&limit=100", 8000),
+                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=1H&limit=100", 8000)
+              ]).then(function (arr) {
+                var p5b = p5ParseOkxBars(arr[0] && arr[0].data, 300000);
+                var p15 = p5ParseOkxBars(arr[1] && arr[1].data, 900000);
+                var p1h = p5ParseOkxBars(arr[2] && arr[2].data, 3600000);
+                var ok = p5RecomputeCardFromTfs(c, p5b.bars, p15.bars, p1h.bars, p5b.livePx);
+                if (ok) {
+                  usedSrc = usedSrc || "OKX备源";
+                  ws.okx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() };
+                  return true;
+                }
+                lastErr = "币安(" + (errBn && errBn.message || "失败") + ") / OKX解析失败";
+                return false;
+              }).catch(function (errOkx) {
+                lastErr = "币安(" + (errBn && errBn.message || "超时") + ") / OKX(" + (errOkx && errOkx.message || "超时") + ")";
+                return false;
+              });
+            });
         };
         var extraSyms = [];
         (p5.open_positions || []).forEach(function (op) {
           if (!cards.some(function (c) { return c.sym === op.sym; }) && extraSyms.indexOf(op.sym) < 0) extraSyms.push(op.sym);
         });
         var fetchExtra = extraSyms.map(function (sym) {
-          return fetch("https://fapi.binance.com/fapi/v1/ticker/price?symbol=" + encodeURIComponent(sym), { cache: "no-store" })
-            .then(function (r) { return r.ok ? r.json() : null; })
+          return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/ticker/price?symbol=" + encodeURIComponent(sym), 6000)
             .then(function (d) {
               if (d && Number(d.price) > 0) {
                 var px = Number(d.price);
@@ -2007,12 +2051,13 @@
               }
             }).catch(function () {});
         });
-        return Promise.all(cards.map(fetchOne).concat(fetchExtra)).then(function (results) {
-          p5ClientBusy = false;
+        p5ClientInflight = Promise.all(cards.map(fetchOne).concat(fetchExtra)).then(function (results) {
+          p5ClientInflight = null;
           var okCnt = results.slice(0, cards.length).filter(Boolean).length;
           if (okCnt > 0) {
             p5.updated_bj = bjIso(bjNow()).replace("T", " ");
             p5.client_live_ts = Date.now();
+            p5.client_src = usedSrc || "直连实时";
             p5.client_fetch_err = "";
             if (!state) state = {};
             state.perp500 = p5;
@@ -2020,10 +2065,11 @@
             stampRefreshTime();
             return true;
           }
-          p5.client_fetch_err = "手机直连币安行情失败（请确认梯子/代理畅通后点刷新），已自动屏蔽过期买卖信号";
+          p5.client_fetch_err = "手机直连行情失败 [" + (lastErr || "网络超时") + "]（如遇451请切换日本/台湾节点），已屏蔽过期信号";
           if (activeTab === "perp500") renderPerp500();
           return false;
-        }).catch(function () { p5ClientBusy = false; return false; });
+        }).catch(function () { p5ClientInflight = null; return false; });
+        return p5ClientInflight;
       }
 
       function refreshPerp500(force) {
@@ -2051,8 +2097,8 @@
         }).catch(function () {}) : Promise.resolve();
         pCloud.then(function () { return p5ClientRefreshBinance(); }).then(function (ok) {
           renderPerp500();
-          if (ok) { stampRefreshTime(); setText("p5-msg", "已直连币安重算最新三周期趋势", "ok-txt"); }
-          else setText("p5-msg", "无法直连币安（请开代理后重试），已屏蔽过期信号", "bad-txt");
+          if (ok) { stampRefreshTime(); setText("p5-msg", "已更新最新三周期趋势（" + ((state && state.perp500 && state.perp500.client_src) || "直连") + "）", "ok-txt"); }
+          else setText("p5-msg", (state && state.perp500 && state.perp500.client_fetch_err) || "无法直连行情，已屏蔽过期信号", "bad-txt");
         }).finally(function () { if ($("p5-scan-btn")) { $("p5-scan-btn").disabled = false; $("p5-scan-btn").textContent = "立即刷新趋势"; } });
       }
 
