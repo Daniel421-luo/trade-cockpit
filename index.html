@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.7</span>
+        <span id="pill-ver" class="pill">v8.7.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -2572,15 +2572,18 @@
               '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
               '</div>' +
               '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
-              (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && lpx <= tk.sl_price) || (tk.side === -1 && lpx >= tk.sl_price))) ? (
-                '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
-                '<div class="ticket-grid">' +
-                '<div><div class="kv-label">挂单</div><div class="kv-val">$' + fmt(tk.entry_price, dec) + '</div></div>' +
-                '<div><div class="kv-label">止损</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + ' (-' + fmt(tk.stop_dist_pct, 1) + '%)</div></div>' +
-                '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
-                '<div><div class="kv-label">损/赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 0) + '/+' + fmt(tk.target_profit_u, 0) + 'U</div></div>' +
-                '</div></div>'
-              ) : '') +
+              (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && lpx <= tk.sl_price) || (tk.side === -1 && lpx >= tk.sl_price))) ? (function () {
+                var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
+                var showEp = inZone ? lpx : tk.entry_price;
+                var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
+                return '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + (inZone ? "（已回踩到位）" : "") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
+                  '<div class="ticket-grid">' +
+                  '<div><div class="kv-label">' + epLbl + '</div><div class="kv-val">$' + fmt(showEp, dec) + '</div></div>' +
+                  '<div><div class="kv-label">止损</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + ' (-' + fmt(tk.stop_dist_pct, 1) + '%)</div></div>' +
+                  '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
+                  '<div><div class="kv-label">损/赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 0) + '/+' + fmt(tk.target_profit_u, 0) + 'U</div></div>' +
+                  '</div></div>';
+              })() : '') +
               '<div class="row-between" style="margin-top: 8px;">' +
               '<button type="button" class="btn" data-p5-open-form="' + esc(c.sym) + '">' + (isOpening ? "收起记单" : "+ 记一笔 " + esc(c.key)) + '</button>' +
               '<details class="fold"><summary>' + clean(c.session_status) + (c.risk_warning ? " · 提示" : "") + '</summary>' +
