@@ -1522,7 +1522,7 @@
             : ("本次 100% 全平（" + fmt(origQty, decQ) + " 份 / " + fmt(origMgn, 2) + " U），完成后移出在手单");
         }
         if (btnEl) btnEl.textContent = isPart ? ("确认减仓 " + pctInt + "% 记账") : "确认全平记账";
-        document.querySelectorAll('[data-p5-close-pct="' + pid + '"]').forEach(function (b) {
+        document.querySelectorAll('[data-p5-close-id="' + pid + '"][data-p5-close-pct]').forEach(function (b) {
           var v = Number(b.getAttribute("data-p5-close-pct"));
           b.setAttribute("aria-pressed", (rawQty <= 0 && Math.round(rawPct) === v) ? "true" : "false");
         });
