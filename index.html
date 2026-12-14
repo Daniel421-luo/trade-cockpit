@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.6</span>
+        <span id="pill-ver" class="pill">v8.6.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1502,29 +1502,29 @@
         if (!pos) return;
         var origQty = Number(pos.qty || 0);
         var origMgn = Number(pos.margin_u || 0);
-        var decQ = pos.sym === "BTCUSDT" ? 3 : 2;
+        var origNot = Number(pos.notional_u || (origQty * Number(pos.entry_price || 0)));
         var pctEl = $("p5-cl-pct-" + pid);
-        var qtyEl = $("p5-cl-qty-" + pid);
+        var usdtEl = $("p5-cl-usdt-" + pid);
         var prevEl = $("p5-cl-preview-" + pid);
         var btnEl = document.querySelector('[data-p5-close-confirm="' + pid + '"]');
-        var rawQty = qtyEl && qtyEl.value !== "" ? Number(qtyEl.value) : 0;
+        var rawUsdt = usdtEl && usdtEl.value !== "" ? Number(usdtEl.value) : 0;
         var rawPct = pctEl && pctEl.value !== "" ? Number(pctEl.value) : 100;
-        var frac = (rawQty > 0 && origQty > 0) ? Math.min(1, rawQty / origQty) : Math.max(0.01, Math.min(1, (isNaN(rawPct) ? 100 : rawPct) / 100));
+        var frac = (rawUsdt > 0 && origNot > 0) ? Math.min(1, rawUsdt / origNot) : Math.max(0.01, Math.min(1, (isNaN(rawPct) ? 100 : rawPct) / 100));
         var isPart = frac < 0.999;
-        var cQty = isPart ? (origQty * frac) : origQty;
+        var cNot = isPart ? (origNot * frac) : origNot;
         var cMgn = isPart ? (origMgn * frac) : origMgn;
-        var rQty = Math.max(0, origQty - cQty);
+        var rNot = Math.max(0, origNot - cNot);
         var rMgn = Math.max(0, origMgn - cMgn);
         var pctInt = isPart ? Math.max(1, Math.min(99, Math.round(frac * 100))) : 100;
         if (prevEl) {
           prevEl.textContent = isPart
-            ? ("本次平仓 " + pctInt + "%（" + fmt(cQty, decQ) + " 份 / " + fmt(cMgn, 2) + " U）· 留仓 " + fmt(rQty, decQ) + " 份 / " + fmt(rMgn, 2) + " U")
-            : ("本次 100% 全平（" + fmt(origQty, decQ) + " 份 / " + fmt(origMgn, 2) + " U），完成后移出在手单");
+            ? ("本次平仓 " + pctInt + "%（持仓 " + fmt(cNot, 1) + " USDT / 保证金 " + fmt(cMgn, 2) + " U）· 留仓 " + fmt(rNot, 1) + " USDT / " + fmt(rMgn, 2) + " U")
+            : ("本次 100% 全平（持仓 " + fmt(origNot, 1) + " USDT / 保证金 " + fmt(origMgn, 2) + " U），完成后移出在手单");
         }
         if (btnEl) btnEl.textContent = isPart ? ("确认减仓 " + pctInt + "% 记账") : "确认全平记账";
         document.querySelectorAll('[data-p5-close-id="' + pid + '"][data-p5-close-pct]').forEach(function (b) {
           var v = Number(b.getAttribute("data-p5-close-pct"));
-          b.setAttribute("aria-pressed", (rawQty <= 0 && Math.round(rawPct) === v) ? "true" : "false");
+          b.setAttribute("aria-pressed", (rawUsdt <= 0 && Math.round(rawPct) === v) ? "true" : "false");
         });
       }
 
@@ -1832,12 +1832,23 @@
           var act = payload.action;
           var todayStr = bjToday();
 
-          function resolveQM(ep, qIn, mIn, lev) {
-            var q = Number(qIn || 0), m = Number(mIn || 0);
-            if (q > 0 && m > 0) return { q: Math.round(q * 10000) / 10000, m: Math.round(m * 100) / 100 };
-            if (m > 0) return { q: Math.round((m * lev / ep) * 10000) / 10000, m: Math.round(m * 100) / 100 };
-            if (q > 0) return { q: Math.round(q * 10000) / 10000, m: Math.round((q * ep / lev) * 100) / 100 };
-            throw new Error("保证金或数量至少填一项");
+          function resolveQM(ep, qIn, mIn, lev, notIn) {
+            var q = Number(qIn || 0), m = Number(mIn || 0), nt = Number(notIn || 0);
+            if (nt > 0) {
+              var nVal = Math.round(nt * 100) / 100;
+              var mVal = m > 0 ? Math.round(m * 100) / 100 : Math.round((nVal / lev) * 100) / 100;
+              return { q: Math.round((nVal / ep) * 10000) / 10000, m: mVal, n: nVal };
+            }
+            if (q > 0 && m > 0) return { q: Math.round(q * 10000) / 10000, m: Math.round(m * 100) / 100, n: Math.round(q * ep * 100) / 100 };
+            if (m > 0) {
+              var nM = Math.round(m * lev * 100) / 100;
+              return { q: Math.round((nM / ep) * 10000) / 10000, m: Math.round(m * 100) / 100, n: nM };
+            }
+            if (q > 0) {
+              var nQ = Math.round(q * ep * 100) / 100;
+              return { q: Math.round(q * 10000) / 10000, m: Math.round((nQ / lev) * 100) / 100, n: nQ };
+            }
+            throw new Error("保证金或持仓数量(USDT)须至少填一项");
           }
 
           if (act === "toggle_push") {
@@ -1855,10 +1866,10 @@
             var ep = Number(payload.entry_price || 0);
             if (!sym || !(ep > 0)) throw new Error("合约代码与开仓价必填");
             var lev = Math.max(1, Math.round(Number(payload.leverage || 5)));
-            var qm = resolveQM(ep, payload.qty, payload.margin_u, lev);
+            var qm = resolveQM(ep, payload.qty, payload.margin_u, lev, payload.notional_u);
             var sl = Number(payload.sl_price || 0) > 0 ? Number(payload.sl_price) : null;
             var tp = Number(payload.tp_price || 0) > 0 ? Number(payload.tp_price) : null;
-            var ordNot = Math.round(qm.q * ep * 100) / 100;
+            var ordNot = qm.n;
             var feeR = payload.order_type === "LIMIT" ? 0.0002 : 0.0005;
             var fl = p5AuditFlags(sym, payload.direction, qm.m, lev, sl, cardsSnap, 0);
             led.open_positions.unshift({
@@ -1875,9 +1886,19 @@
               if (payload.direction) p.direction = payload.direction;
               var ep2 = Number(payload.entry_price || p.entry_price);
               var lev2 = Math.max(1, Math.round(Number(payload.leverage || p.leverage)));
-              var qm2 = resolveQM(ep2, payload.qty, payload.margin_u, lev2);
+              var oldNot2 = Number(p.notional_u || (Number(p.qty || 0) * Number(p.entry_price || 0)));
+              var nIn2 = Number(payload.notional_u || 0);
+              var mIn2 = ("margin_u" in payload && Number(payload.margin_u || 0) > 0) ? Number(payload.margin_u) : Number(p.margin_u || 0);
+              var qm2;
+              if (nIn2 > 0 && Math.abs(nIn2 - oldNot2) > 0.05) {
+                qm2 = resolveQM(ep2, null, mIn2, lev2, nIn2);
+              } else if (("margin_u" in payload || "leverage" in payload) && (!("notional_u" in payload) || nIn2 <= 0 || Math.abs(nIn2 - oldNot2) <= 0.05)) {
+                qm2 = resolveQM(ep2, null, mIn2, lev2, null);
+              } else {
+                qm2 = resolveQM(ep2, payload.qty || p.qty, mIn2, lev2, null);
+              }
               p.entry_price = ep2; p.leverage = lev2; p.qty = qm2.q; p.margin_u = qm2.m;
-              p.notional_u = Math.round(qm2.q * ep2 * 100) / 100;
+              p.notional_u = qm2.n;
               if ("sl_price" in payload) { p.sl_price = Number(payload.sl_price || 0) > 0 ? Number(payload.sl_price) : null; p.orig_sl_price = p.sl_price; }
               if ("tp_price" in payload) p.tp_price = Number(payload.tp_price || 0) > 0 ? Number(payload.tp_price) : null;
               if ("note" in payload) p.note = String(payload.note || "").slice(0, 200);
@@ -1904,9 +1925,11 @@
               var origM = Number(tgt.margin_u || 0);
               var origN = Number(tgt.notional_u || (origQ * Number(tgt.entry_price || 0)));
               var origEF = Number(tgt.entry_fee_u || 0);
+              var cNotIn = Number(payload.close_notional_u || 0);
               var cQIn = Number(payload.close_qty || 0);
               var cPIn = (payload.close_pct !== "" && payload.close_pct != null) ? Number(payload.close_pct) : 100;
-              var frac = (cQIn > 0 && origQ > 0) ? Math.min(1, cQIn / origQ) : Math.max(0.01, Math.min(1, isNaN(cPIn) ? 1 : (cPIn / 100)));
+              var frac = (cNotIn > 0 && origN > 0) ? Math.min(1, cNotIn / origN)
+                : ((cQIn > 0 && origQ > 0) ? Math.min(1, cQIn / origQ) : Math.max(0.01, Math.min(1, isNaN(cPIn) ? 1 : (cPIn / 100))));
               var isPart = frac < 0.999;
               var cQty = isPart ? (Math.round(origQ * frac * 10000) / 10000) : origQ;
               if (cQty <= 0 || cQty >= origQ) { cQty = origQ; isPart = false; }
@@ -1942,7 +1965,7 @@
                 id: isPart ? (tgt.id + "_p" + Date.now()) : tgt.id,
                 parent_pos_id: tgt.parent_pos_id || tgt.id,
                 sym: tgt.sym, direction: tgt.direction, entry_price: tgt.entry_price, exit_price: xp,
-                qty: cQty, margin_u: cMgn, leverage: tgt.leverage, close_pct: pctInt,
+                qty: cQty, margin_u: cMgn, notional_u: Math.round(cNot * 100) / 100, leverage: tgt.leverage, close_pct: pctInt,
                 gross_pnl_u: Math.round(gp * 100) / 100,
                 total_fee_u: Math.round(totFee * 100) / 100, net_pnl_u: Math.round(net * 100) / 100,
                 r_mult: rU > 0 ? Math.round((net / rU) * 100) / 100 : null, reason: finRsn,
@@ -1955,7 +1978,7 @@
             var qEp = Number(payload.entry_price || 0);
             var qXp = Number(payload.exit_price || 0) > 0 ? Number(payload.exit_price) : qEp;
             var qLev = Math.max(1, Math.round(Number(payload.leverage || 5)));
-            var qQM = resolveQM(qEp, payload.qty, payload.margin_u, qLev);
+            var qQM = resolveQM(qEp, payload.qty, payload.margin_u, qLev, payload.notional_u);
             var qSgn = payload.direction === "LONG" ? 1 : -1;
             var qGp = (qXp - qEp) * qSgn * qQM.q;
             var qFee = (payload.fee_u !== "" && payload.fee_u != null) ? Number(payload.fee_u) : (qQM.q * (qEp + qXp) * 0.0005);
@@ -1967,7 +1990,7 @@
             led.cum_fee_u = Math.round((Number(led.cum_fee_u || 0) + qFee) * 100) / 100;
             led.closed_trades.unshift({
               id: qSym + "_" + Date.now(), sym: qSym, direction: payload.direction, entry_price: qEp, exit_price: qXp,
-              qty: qQM.q, margin_u: qQM.m, leverage: qLev, gross_pnl_u: Math.round(qGp * 100) / 100,
+              qty: qQM.q, margin_u: qQM.m, notional_u: qQM.n, leverage: qLev, gross_pnl_u: Math.round(qGp * 100) / 100,
               total_fee_u: Math.round(qFee * 100) / 100, net_pnl_u: Math.round(qNet * 100) / 100,
               r_mult: null, reason: payload.reason || "手机补录", flags: qFl,
               entry_bj_date: qDt, entry_bj_time: qDt.slice(5) + " 补录", exit_bj_time: qDt.slice(5) + " 补录"
@@ -1995,7 +2018,7 @@
             ud.perp500.ledger = led;
             ud.perp500.open_positions = led.open_positions;
           }
-        }, "sync(mobile v8.6): perp500").then(function (ud) {
+        }, "sync(mobile v8.6.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2088,8 +2111,8 @@
             '<div class="field"><label for="p5t-sym">合约代码（可手输）</label><input id="p5t-sym" class="input" list="p5-sym-opts" value="' + esc(p5PrefillSym) + '"></div>' +
             '<div class="field"><label for="p5t-dir">方向</label><select id="p5t-dir" class="input"><option value="LONG"' + (preTk && preTk.direction === "LONG" ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + (preTk && preTk.direction === "SHORT" ? " selected" : "") + '>做空 SHORT</option></select></div>' +
             '<div class="field"><label for="p5t-px">开仓均价</label><input id="p5t-px" class="input" type="number" step="0.0001" value="' + esc(prePx || "") + '"></div>' +
-            '<div class="field"><label for="p5t-mgn">保证金(U · 与数量二选一)</label><input id="p5t-mgn" class="input" type="number" step="0.1" value="' + esc((preTk && preTk.margin_u) || 50) + '"></div>' +
-            '<div class="field"><label for="p5t-qty">持仓数量(选填自动算)</label><input id="p5t-qty" class="input" type="number" step="0.0001" placeholder="留空按保证金×杠杆算"></div>' +
+            '<div class="field"><label for="p5t-mgn">保证金(U · 与持仓USDT二选一)</label><input id="p5t-mgn" class="input" type="number" step="0.1" value="' + esc((preTk && preTk.margin_u) || 50) + '"></div>' +
+            '<div class="field"><label for="p5t-notional">持仓数量 USDT (选填自动算)</label><input id="p5t-notional" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
             '<div class="field"><label for="p5t-lev">杠杆倍数(任意)</label><input id="p5t-lev" class="input" type="number" min="1" step="1" value="' + esc((preTk && preTk.leverage) || 5) + '"></div>' +
             '<div class="field"><label for="p5t-sl">止损价(选填)</label><input id="p5t-sl" class="input" type="number" step="0.0001" value="' + esc((preTk && preTk.sl_price) || "") + '" placeholder="未设可留空"></div>' +
             '<div class="field"><label for="p5t-tp">止盈价(选填)</label><input id="p5t-tp" class="input" type="number" step="0.0001" value="' + esc((preTk && preTk.tp_price) || "") + '" placeholder="选填"></div>' +
@@ -2134,6 +2157,7 @@
             var ep = Number(p.entry_price || 0);
             var qty = Number(p.qty || 0);
             var margin = Number(p.margin_u || 50);
+            var notU = Number(p.notional_u || (qty * ep));
             var osl = Number(p.orig_sl_price || p.sl_price || 0);
             var pnl = (lpx - ep) * side * qty;
             var pnlPct = margin > 0 ? (pnl / margin * 100) : 0;
@@ -2174,7 +2198,7 @@
               '<div><div class="kv-label">入场均价</div><div class="kv-val">$' + fmt(ep, dec) + '</div></div>' +
               '<div><div class="kv-label">最新价格</div><div class="kv-val" id="p5-pos-px-' + esc(p.id) + '">$' + fmt(lpx, dec) + '</div></div>' +
               '<div><div class="kv-label">止损 / 止盈</div><div class="kv-val"><span class="' + (p.sl_price ? "bad-txt" : "warn-txt") + '">' + (p.sl_price ? ("$" + fmt(p.sl_price, dec)) : "未设") + '</span> / <span class="ok-txt">' + (p.tp_price ? ("$" + fmt(p.tp_price, dec)) : "未设") + '</span></div></div>' +
-              '<div><div class="kv-label">保证金 / 数量</div><div class="kv-val">' + fmt(margin, 0) + 'U / ' + fmt(qty, p.sym === "BTCUSDT" ? 3 : 2) + '</div></div>' +
+              '<div><div class="kv-label">保证金 / 持仓数量</div><div class="kv-val">' + fmt(margin, 0) + 'U / ' + fmt(notU, 1) + ' USDT</div></div>' +
               '<div><div class="kv-label">当前浮盈 R</div><div class="kv-val" id="p5-pos-ur-' + esc(p.id) + '">' + (uR != null ? (fmtS(uR, 2) + "R") : "--") + '</div></div>' +
               '</div>' +
               posGaugeHtml +
@@ -2190,6 +2214,7 @@
               (isEditing ? '<form class="ticket stack" data-p5-edit-form="' + esc(p.id) + '"><div class="form-grid">' +
                 '<div class="field"><label>入场价</label><input id="p5ed-ep-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(ep) + '"></div>' +
                 '<div class="field"><label>保证金(U)</label><input id="p5ed-mgn-' + esc(p.id) + '" class="input" type="number" step="0.1" value="' + esc(margin) + '"></div>' +
+                '<div class="field"><label>持仓数量 (USDT)</label><input id="p5ed-notional-' + esc(p.id) + '" class="input" type="number" step="0.1" value="' + esc(notU.toFixed(1)) + '"></div>' +
                 '<div class="field"><label>杠杆</label><input id="p5ed-lev-' + esc(p.id) + '" class="input" type="number" min="1" step="1" value="' + esc(p.leverage) + '"></div>' +
                 '<div class="field"><label>止损价(清空可删)</label><input id="p5ed-sl-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(p.sl_price || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5ed-tp-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(p.tp_price || "") + '"></div>' +
@@ -2204,7 +2229,7 @@
                 '<button type="button" class="btn" data-p5-close-pct="100" data-p5-close-id="' + esc(p.id) + '" aria-pressed="true">100% 全平</button>' +
                 '</div><div class="form-grid">' +
                 '<div class="field"><label>平仓比例 (%)</label><input id="p5-cl-pct-' + esc(p.id) + '" class="input" type="number" min="1" max="100" step="1" value="100" data-p5-close-input="' + esc(p.id) + '"></div>' +
-                '<div class="field"><label>或指定平仓数量(留空按比例)</label><input id="p5-cl-qty-' + esc(p.id) + '" class="input" type="number" min="0" step="0.0001" placeholder="全仓 ' + esc(qty) + '" data-p5-close-qty="' + esc(p.id) + '"></div>' +
+                '<div class="field"><label>或指定平仓数量 USDT(留空按比例)</label><input id="p5-cl-usdt-' + esc(p.id) + '" class="input" type="number" min="0" step="0.1" placeholder="全仓 ' + esc(notU.toFixed(1)) + ' USDT" data-p5-close-usdt="' + esc(p.id) + '"></div>' +
                 '<div class="field"><label>平仓成交价</label><input id="p5-cl-px-' + esc(p.id) + '" class="input" type="number" step="0.0001" value="' + esc(lpx) + '"></div>' +
                 '<div class="field"><label>或直填币安实盈 U(选填)</label><input id="p5-cl-net-' + esc(p.id) + '" class="input" type="number" step="0.01" placeholder="留空按本片价格自动算"></div>' +
                 '<div class="field"><label>平仓方式</label><select id="p5-cl-mode-' + esc(p.id) + '" class="input"><option value="TAKER">Taker 市价/止损 (0.05%)</option><option value="MAKER">Maker 限价止盈 (0.02%)</option></select></div>' +
@@ -2308,7 +2333,7 @@
                 '<div class="field"><label>杠杆(任意)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || 5) + '"></div>' +
                 '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
-                '<div class="field"><label>数量(选填自动算)</label><input id="p5o-qty-' + esc(c.sym) + '" class="input" type="number" step="0.0001" placeholder="留空自动算"></div>' +
+                '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
                 '<div class="field"><label>备注</label><input id="p5o-note-' + esc(c.sym) + '" class="input" placeholder="选填"></div>' +
                 '</div><div class="row"><button type="submit" class="btn btn-primary">确认记入在手单</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div></form>'
               ) : '') +
@@ -2350,8 +2375,9 @@
           (closed.length ? closed.slice(0, 40).map(function (t) {
             var fl = (t.flags || []).map(function (x) { return '<span class="pill pill-gold">' + clean(x) + '</span>'; }).join(" ");
             var cpTag = (t.close_pct && Number(t.close_pct) < 100) ? ('<span class="pill pill-accent">减仓' + esc(t.close_pct) + '%</span> ') : '';
+            var tNot = Number(t.notional_u || (Number(t.qty || 0) * Number(t.entry_price || 0)));
             return '<div><span class="row-text"><strong>' + esc(t.sym) + ' ' + (t.direction === "LONG" ? "做多" : "做空") + ' ' + esc(t.leverage) + 'x</strong> ' + cpTag + '（' + esc(t.entry_bj_time || t.entry_bj_date) + ' -> ' + esc(t.exit_bj_time || "") + '） ' + fl +
-              '<br><span class="muted">$' + fmt(t.entry_price, 2) + ' -> $' + fmt(t.exit_price, 2) + ' | 保证金 ' + fmt(t.margin_u, 0) + 'U | 费 ' + fmt(t.total_fee_u, 2) + 'U | ' + clean(t.reason) + '</span></span>' +
+              '<br><span class="muted">$' + fmt(t.entry_price, 2) + ' -> $' + fmt(t.exit_price, 2) + ' | 保证金 ' + fmt(t.margin_u, 0) + 'U · 持仓 ' + fmt(tNot, 1) + ' USDT | 费 ' + fmt(t.total_fee_u, 2) + 'U | ' + clean(t.reason) + '</span></span>' +
               '<span class="row"><span class="pill ' + (t.net_pnl_u >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(t.net_pnl_u, 2) + ' U' + (t.r_mult != null ? ('（' + fmtS(t.r_mult, 2) + 'R）') : '') + '</span>' +
               '<button type="button" class="btn" data-p5-del-closed="' + esc(t.id) + '">删</button></span></div>';
           }).join("") : '<div><span class="muted">尚无平仓流水</span></div>') +
@@ -2381,7 +2407,7 @@
             mutatePerp500({
               action: "open", sym: p5PrefillSym, direction: $("p5t-dir").value,
               entry_price: Number($("p5t-px").value || 0), margin_u: $("p5t-mgn").value,
-              qty: $("p5t-qty").value, leverage: Number($("p5t-lev").value || 5),
+              notional_u: $("p5t-notional").value, leverage: Number($("p5t-lev").value || 5),
               sl_price: $("p5t-sl").value, tp_price: $("p5t-tp").value,
               order_type: "LIMIT", note: $("p5t-note").value
             }, "p5t-msg");
@@ -2428,7 +2454,7 @@
             mutatePerp500({
               action: "open", sym: sym, direction: $("p5o-dir-" + sym).value,
               entry_price: Number($("p5o-px-" + sym).value || 0), margin_u: $("p5o-mgn-" + sym).value,
-              qty: $("p5o-qty-" + sym).value, leverage: Number($("p5o-lev-" + sym).value || 5),
+              notional_u: $("p5o-notional-" + sym).value, leverage: Number($("p5o-lev-" + sym).value || 5),
               sl_price: $("p5o-sl-" + sym).value, tp_price: $("p5o-tp-" + sym).value,
               order_type: "LIMIT", note: $("p5o-note-" + sym).value
             }, "p5o-msg-" + sym);
@@ -2448,6 +2474,7 @@
             mutatePerp500({
               action: "edit_open", id: pid,
               entry_price: $("p5ed-ep-" + pid).value, margin_u: $("p5ed-mgn-" + pid).value,
+              notional_u: ($("p5ed-notional-" + pid) && $("p5ed-notional-" + pid).value) || "",
               leverage: $("p5ed-lev-" + pid).value, sl_price: $("p5ed-sl-" + pid).value,
               tp_price: $("p5ed-tp-" + pid).value, note: $("p5ed-note-" + pid).value
             });
@@ -2476,31 +2503,31 @@
             var pid = b.getAttribute("data-p5-close-id");
             var pct = b.getAttribute("data-p5-close-pct");
             if ($("p5-cl-pct-" + pid)) $("p5-cl-pct-" + pid).value = pct;
-            if ($("p5-cl-qty-" + pid)) $("p5-cl-qty-" + pid).value = "";
+            if ($("p5-cl-usdt-" + pid)) $("p5-cl-usdt-" + pid).value = "";
             p5UpdateClosePreview(pid);
           });
         });
         document.querySelectorAll("[data-p5-close-input]").forEach(function (inp) {
           inp.addEventListener("input", function () {
             var pid = inp.getAttribute("data-p5-close-input");
-            if ($("p5-cl-qty-" + pid)) $("p5-cl-qty-" + pid).value = "";
+            if ($("p5-cl-usdt-" + pid)) $("p5-cl-usdt-" + pid).value = "";
             p5UpdateClosePreview(pid);
           });
         });
-        document.querySelectorAll("[data-p5-close-qty]").forEach(function (inp) {
+        document.querySelectorAll("[data-p5-close-usdt]").forEach(function (inp) {
           inp.addEventListener("input", function () {
-            p5UpdateClosePreview(inp.getAttribute("data-p5-close-qty"));
+            p5UpdateClosePreview(inp.getAttribute("data-p5-close-usdt"));
           });
         });
         document.querySelectorAll("[data-p5-close-confirm]").forEach(function (b) {
           b.addEventListener("click", function () {
             var pid = b.getAttribute("data-p5-close-confirm");
-            var qtyV = ($("p5-cl-qty-" + pid) && $("p5-cl-qty-" + pid).value) || "";
+            var usdtV = ($("p5-cl-usdt-" + pid) && $("p5-cl-usdt-" + pid).value) || "";
             var pctV = ($("p5-cl-pct-" + pid) && $("p5-cl-pct-" + pid).value) || "100";
             mutatePerp500({
               action: "close", id: pid,
-              close_pct: qtyV ? "" : pctV,
-              close_qty: qtyV,
+              close_pct: usdtV ? "" : pctV,
+              close_notional_u: usdtV,
               exit_price: Number(($("p5-cl-px-" + pid) && $("p5-cl-px-" + pid).value) || 0),
               actual_net_pnl_u: ($("p5-cl-net-" + pid) && $("p5-cl-net-" + pid).value) || "",
               exit_mode: ($("p5-cl-mode-" + pid) && $("p5-cl-mode-" + pid).value) || "TAKER",
