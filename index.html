@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.1</span>
+        <span id="pill-ver" class="pill">v8.9.2</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -2447,21 +2447,56 @@
             var sym = p5NormSym(payload.sym);
             var ep = Number(payload.entry_price || 0);
             if (!sym || !(ep > 0)) throw new Error("合约代码与开仓价必填");
+            var dirNorm = String(payload.direction || "LONG").toUpperCase();
             var lev = Math.max(1, Math.round(Number(payload.leverage || 5)));
             var qm = resolveQM(ep, payload.qty, payload.margin_u, lev, payload.notional_u);
             var sl = Number(payload.sl_price || 0) > 0 ? Number(payload.sl_price) : null;
             var tp = Number(payload.tp_price || 0) > 0 ? Number(payload.tp_price) : null;
             var ordNot = qm.n;
             var feeR = payload.order_type === "LIMIT" ? 0.0002 : 0.0005;
-            var fl = p5AuditFlags(sym, payload.direction, qm.m, lev, sl, cardsSnap, 0);
-            led.open_positions.unshift({
-              id: sym + "_" + Date.now(), sym: sym, direction: payload.direction, order_type: payload.order_type || "LIMIT",
-              entry_price: ep, sl_price: sl, orig_sl_price: sl, tp_price: tp, margin_u: qm.m, leverage: lev,
-              qty: qm.q, notional_u: ordNot, entry_fee_u: Math.round(ordNot * feeR * 10000) / 10000,
-              entry_ts_ms: Date.now(), entry_bj_date: payload.entry_bj_date || todayStr,
-              entry_bj_time: payload.entry_bj_time || bjIso(bjNow()).slice(5, 16).replace("T", " "),
-              overnight_armed: false, note: String(payload.note || "").slice(0, 200), flags: fl
-            });
+            var entryFee = Math.round(ordNot * feeR * 10000) / 10000;
+            var btime = payload.entry_bj_time || bjIso(bjNow()).slice(5, 16).replace("T", " ");
+            var noteIn = String(payload.note || "").trim().slice(0, 200);
+            var newLot = { time: btime, price: ep, qty: qm.q, notional_u: ordNot, margin_u: qm.m };
+            var exist = (led.open_positions || []).filter(function (op) {
+              return p5NormSym(op.sym) === sym && String(op.direction || "LONG").toUpperCase() === dirNorm;
+            })[0];
+            if (exist) {
+              var oldQ = Number(exist.qty || 0), oldEp = Number(exist.entry_price || ep);
+              var oldNot = Number(exist.notional_u || (oldQ * oldEp));
+              var oldMgn = Number(exist.margin_u || 0);
+              var lots = Array.isArray(exist.lots) && exist.lots.length ? exist.lots.slice() : [{
+                time: exist.entry_bj_time || btime, price: oldEp, qty: oldQ,
+                notional_u: Math.round(oldNot * 100) / 100, margin_u: Math.round(oldMgn * 100) / 100
+              }];
+              lots.push(newLot);
+              var totQ = Math.round((oldQ + qm.q) * 10000) / 10000;
+              var wEp = Math.round(((oldQ * oldEp + qm.q * ep) / Math.max(1e-9, totQ)) * 10000) / 10000;
+              var totNot = Math.round((oldNot + ordNot) * 100) / 100;
+              var totMgn = Math.round((oldMgn + qm.m) * 100) / 100;
+              exist.lots = lots;
+              exist.qty = totQ;
+              exist.entry_price = wEp;
+              exist.notional_u = totNot;
+              exist.margin_u = totMgn;
+              exist.leverage = lev;
+              exist.entry_fee_u = Math.round((Number(exist.entry_fee_u || 0) + entryFee) * 10000) / 10000;
+              if (sl != null) { exist.sl_price = sl; exist.orig_sl_price = sl; }
+              if (tp != null) exist.tp_price = tp;
+              if (noteIn) exist.note = ((exist.note ? (exist.note + " | ") : "") + "加仓:" + noteIn).slice(0, 200);
+              var addFl = p5AuditFlags(sym, dirNorm, totMgn, lev, exist.sl_price, cardsSnap, 0);
+              exist.flags = Array.isArray(exist.flags) ? exist.flags.slice() : [];
+              addFl.forEach(function (f) { if (exist.flags.indexOf(f) < 0) exist.flags.push(f); });
+            } else {
+              var fl = p5AuditFlags(sym, dirNorm, qm.m, lev, sl, cardsSnap, 0);
+              led.open_positions.unshift({
+                id: sym + "_" + Date.now(), sym: sym, direction: dirNorm, order_type: payload.order_type || "LIMIT",
+                entry_price: ep, sl_price: sl, orig_sl_price: sl, tp_price: tp, margin_u: qm.m, leverage: lev,
+                qty: qm.q, notional_u: ordNot, entry_fee_u: entryFee,
+                entry_ts_ms: Date.now(), entry_bj_date: payload.entry_bj_date || todayStr,
+                entry_bj_time: btime, overnight_armed: false, note: noteIn, flags: fl, lots: [newLot]
+              });
+            }
           } else if (act === "edit_open") {
             led.open_positions.forEach(function (p) {
               if (p.id !== payload.id) return;
@@ -2600,7 +2635,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.1): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.2): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2707,7 +2742,7 @@
 
         if (p5TopForm === "open") {
           h.push('<form id="p5-top-open-form" class="ticket stack">' +
-            '<strong>登记在手单子（无参数拦截 · 支持手输任意合约 · 止损/止盈选填）</strong>' +
+            '<strong>登记在手单子（同标的同方向自动合并算均价并留分笔明细 · 止损/止盈留空沿用原值）</strong>' +
             '<datalist id="p5-sym-opts">' + symListOpts + '</datalist>' +
             '<div class="form-grid">' +
             '<div class="field"><label for="p5t-sym">合约代码（可手输）</label><input id="p5t-sym" class="input" list="p5-sym-opts" value="' + esc(p5PrefillSym) + '"></div>' +
@@ -2791,6 +2826,7 @@
             h.push('<div class="card">' +
               '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.name || "") + '</strong> ' +
               '<span class="pill ' + (side === 1 ? "pill-up" : "pill-down") + '">' + (side === 1 ? "做多" : "做空") + ' ' + esc(p.leverage) + 'x</span> ' +
+              (p.lots && p.lots.length > 1 ? '<span class="pill pill-accent">合并 ' + p.lots.length + ' 笔</span> ' : '') +
               (p.partial_closed ? '<span class="pill pill-accent">余仓</span> ' : '') +
               (p.overnight_armed ? '<span class="pill pill-accent">已锁保本过夜</span>' : '<span class="pill">' + esc(p.entry_bj_time || "") + '</span>') +
               pTftBadge +
@@ -2804,7 +2840,10 @@
               '<div><div class="kv-label">当前浮盈 R</div><div class="kv-val" id="p5-pos-ur-' + esc(p.id) + '">' + (uR != null ? (fmtS(uR, 2) + "R") : "--") + '</div></div>' +
               '</div>' +
               posGaugeHtml +
-              (p.note ? '<div class="muted" style="margin-top: 6px;">备注：' + clean(p.note) + '</div>' : '') +
+              (p.lots && p.lots.length > 1
+                ? '<div class="muted num" style="margin-top: 8px;">分 ' + p.lots.length + ' 笔：' + p.lots.map(function (lt) { return esc(lt.time || "") + ' $' + fmt(lt.price, dec) + ' (' + fmt(lt.notional_u || (Number(lt.qty || 0) * Number(lt.price || 0)), 0) + 'U)'; }).join(" + ") + '</div>'
+                : '') +
+              (p.note ? '<div class="muted" style="margin-top: 8px;">备注：' + clean(p.note) + '</div>' : '') +
               (p.cushion_ready ? '<div class="banner banner-go" style="margin-top: 8px;">浮盈已达 +' + fmt(p.cushion_r, 1) + 'R！可推止损至保本 $' + fmt(p.breakeven_sl_px, dec) + ' 过夜。</div>' : '') +
               (p.cutoff_warn ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : (p.no_sl_warn ? '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : '')) +
               '<div class="row" style="margin-top: 10px;">' +
@@ -3350,8 +3389,11 @@
             var dirNorm = payload.direction || "LONG";
             var expNorm = payload.pos_type === "LEAPS_CALL" ? payload.expiry_date : "";
             var newLot = { date: etParts().date, qty: payload.qty, price: payload.entry_price, created_at: bjToday() };
+            var symNorm = String(payload.sym || "").toUpperCase().trim();
+            var ptNorm = payload.pos_type || "STOCK_1X";
+            var modeNorm = payload.mode || "LIVE";
             var exist = pos.open.filter(function (op) {
-              return op.sym === payload.sym && op.pos_type === payload.pos_type && op.mode === payload.mode && (op.direction || "LONG") === dirNorm && (op.expiry_date || "") === expNorm;
+              return String(op.sym || "").toUpperCase().trim() === symNorm && (op.pos_type || "STOCK_1X") === ptNorm && (op.mode || "LIVE") === modeNorm && (op.direction || "LONG") === dirNorm && (op.expiry_date || "") === expNorm;
             })[0];
             if (exist) {
               var lots = Array.isArray(exist.lots) && exist.lots.length ? exist.lots.slice() : [{ date: exist.entry_date || etParts().date, qty: Number(exist.qty || 0), price: Number(exist.entry_price || payload.entry_price) }];
