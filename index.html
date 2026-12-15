@@ -455,6 +455,54 @@
       gap: 8px;
       font-size: 14px;
     }
+    .eg-box {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .eg-row {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      min-width: 0;
+    }
+    .eg-row.eg-pri {
+      border-color: var(--border-strong);
+      background-color: var(--surface-elevated);
+    }
+    .eg-row.eg-sec {
+      opacity: 0.84;
+    }
+    .eg-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      font-size: 13px;
+    }
+    .eg-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .eg-px {
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .eg-sub {
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
     @media (max-width: 900px) {
       .lvl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -557,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9</span>
+        <span id="pill-ver" class="pill">v8.9.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1736,6 +1784,13 @@
             }
             if (vw > 0) setText("p5-lvw-" + c.sym, fmtS((lpx / vw - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= vw ? "up" : "down"));
             if (e20_15 > 0) setText("p5-le20-" + c.sym, fmtS((lpx / e20_15 - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= e20_15 ? "up" : "down"));
+            if (c.entry_guide) {
+              var egEval = p5EvalEntryStatus(c.entry_guide, lpx);
+              if (egEval) {
+                setText("p5-egs-" + c.sym, egEval.sText, egEval.sCls);
+                setText("p5-egl-" + c.sym, egEval.lText, egEval.lCls);
+              }
+            }
             var cv = $("p5-cv-" + c.sym);
             if (cv) drawPerpChart(cv, c, lpx);
           }
@@ -1933,6 +1988,12 @@
           hi4h: p5RoundTick(hi4, tick), lo4h: p5RoundTick(lo4, tick),
           chg4h_pct: closes[0] > 0 ? Math.round((livePx / closes[0] - 1) * 10000) / 100 : 0
         };
+        var w1hStart = Math.max(0, n - 12), hi1h = livePx, lo1h = livePx;
+        for (var wi = w1hStart; wi < n; wi++) {
+          if (bars[wi].h > hi1h) hi1h = bars[wi].h;
+          if (bars[wi].l < lo1h) lo1h = bars[wi].l;
+        }
+        card.entry_guide = p5ComputeEntryGuide(card.sym, tick, livePx, atr15, e20_15, vwapCur, hi1h, lo1h, h1Obj.dir);
         card.metrics = {
           range_pos_pct: Math.round(Math.max(0, Math.min(100, (livePx - kl.support) / Math.max(1e-6, kl.resistance - kl.support) * 100)) * 10) / 10,
           dist_sup_pct: kl.support > 0 ? Math.round((livePx / kl.support - 1) * 10000) / 100 : 0,
@@ -1951,6 +2012,74 @@
         }
         card.error = null;
         return true;
+      }
+
+      var P5_ENTRY_CALIB = {
+        SKHYNIXUSDT: [0.85, 1.45, 1.85, "EMA20/VWAP近端", 0.80, 1.25, 1.75, "EMA20/KRX上沿+5m企稳"],
+        SNDKUSDT:    [0.85, 1.55, 2.00, "时段VWAP/EMA20", 1.00, 1.55, 2.10, "15m EMA20下沿+5m反包"],
+        ANTUSDT:     [1.00, 1.65, 2.10, "EMA20/VWAP近端", 1.15, 1.75, 2.25, "15m EMA20~VWAP+5m企稳"],
+        BTCUSDT:     [1.10, 1.80, 2.35, "15m EMA20/VWAP", 1.00, 1.65, 2.20, "0.8×ATR~VWAP+5m企稳"],
+        XAUUSDT:     [1.05, 1.65, 2.20, "15m EMA20精准区", 0.85, 1.45, 2.00, "EMA20/VWAP+5m企稳"]
+      };
+      function p5ComputeEntryGuide(sym, tick, px, atr15, e20_15, vwap, hi1h, lo1h, h1Dir) {
+        if (!(px > 0) || !(atr15 > 0) || !(hi1h > 0) || !(lo1h > 0)) return null;
+        hi1h = Math.max(hi1h, px);
+        lo1h = Math.min(lo1h, px);
+        var cb = P5_ENTRY_CALIB[sym] || [0.90, 1.55, 2.00, "15m EMA20/VWAP", 0.90, 1.55, 2.00, "15m EMA20/VWAP+5m企稳"];
+        var sLo = lo1h + cb[0] * atr15, sHi = lo1h + cb[1] * atr15, sOv = lo1h + cb[2] * atr15;
+        var sCands = [e20_15, vwap].filter(function (a) { return a > 0 && a >= lo1h + 0.45 * atr15 && a <= sOv; });
+        if (sCands.length) {
+          var nearS = Math.min.apply(null, sCands);
+          if (nearS >= lo1h + 0.55 * atr15) sLo = Math.min(sLo, nearS);
+          sHi = Math.min(sOv, Math.max(sHi, nearS));
+        }
+        if (sHi < sLo + 0.25 * atr15) sHi = sLo + 0.25 * atr15;
+        var sLoR = p5RoundTick(sLo, tick), sHiR = p5RoundTick(sHi, tick), sOvR = p5RoundTick(sOv, tick);
+        if (sHiR <= sLoR) sHiR = p5RoundTick(sLoR + tick, tick);
+
+        var lHi = hi1h - cb[4] * atr15, lLo = hi1h - cb[5] * atr15, lOv = hi1h - cb[6] * atr15;
+        var lCands = [e20_15, vwap].filter(function (a) { return a > 0 && a >= lOv && a <= hi1h - 0.45 * atr15; });
+        if (lCands.length) {
+          var nearL = Math.max.apply(null, lCands);
+          if (nearL <= hi1h - 0.55 * atr15) lHi = Math.max(lHi, nearL);
+          lLo = Math.max(lOv, Math.min(lLo, nearL));
+        }
+        if (lHi < lLo + 0.25 * atr15) lLo = Math.max(tick, lHi - 0.25 * atr15);
+        var lLoR = p5RoundTick(Math.max(tick, lLo), tick), lHiR = p5RoundTick(Math.max(tick, lHi), tick), lOvR = p5RoundTick(Math.max(tick, lOv), tick);
+        if (lHiR <= lLoR) lLoR = p5RoundTick(Math.max(tick, lHiR - tick), tick);
+
+        var eg = {
+          atr15_pct: Math.round(atr15 / px * 10000) / 100,
+          hi1h: p5RoundTick(hi1h, tick), lo1h: p5RoundTick(lo1h, tick),
+          primary: h1Dir === -1 ? "SHORT" : (h1Dir === 1 ? "LONG" : "BOTH"),
+          short: { lo: sLoR, hi: sHiR, over: sOvR, pct_lo: Math.round((sLoR / lo1h - 1) * 10000) / 100, pct_hi: Math.round((sHiR / lo1h - 1) * 10000) / 100, anchor: cb[3] },
+          long: { lo: lLoR, hi: lHiR, over: lOvR, pct_lo: Math.round((1 - lHiR / hi1h) * 10000) / 100, pct_hi: Math.round((1 - lLoR / hi1h) * 10000) / 100, anchor: cb[7] }
+        };
+        var ev = p5EvalEntryStatus(eg, px);
+        if (ev) { eg.short.state = ev.sState; eg.short.status = ev.sText; eg.long.state = ev.lState; eg.long.status = ev.lText; }
+        return eg;
+      }
+
+      function p5EvalEntryStatus(eg, px) {
+        if (!eg || !eg.short || !eg.long || !(px > 0)) return null;
+        var s = eg.short, l = eg.long, pri = eg.primary || "BOTH";
+        var lo1h = Number(eg.lo1h || px), hi1h = Number(eg.hi1h || px);
+        var sState, sText, sCls, lState, lText, lCls;
+        if (px < s.lo) {
+          sState = "WAIT"; sText = "再弹 +" + fmt((s.lo / px - 1) * 100, 2) + "% 到区 · 勿追空"; sCls = "muted";
+        } else if (px <= s.hi) {
+          sState = "READY"; sText = pri !== "LONG" ? "已进理想反抽区 · 看5m滞涨挂空" : "达反抽带 · 逆1h慎空"; sCls = pri !== "LONG" ? "down" : "warn-txt";
+        } else {
+          sState = "OVER"; sText = "已弹 +" + fmt(Math.max(0, (px / lo1h - 1) * 100), 2) + "% 过深 · 防反转慎空"; sCls = "warn-txt";
+        }
+        if (px > l.hi) {
+          lState = "WAIT"; lText = "再调 -" + fmt((1 - l.hi / px) * 100, 2) + "% 到区 · 勿追高"; lCls = "muted";
+        } else if (px >= l.lo) {
+          lState = "READY"; lText = pri !== "SHORT" ? "已进理想回调区 · 等5m企稳阳线低多" : "到支撑带 · 逆1h禁左侧盲抄"; lCls = pri !== "SHORT" ? "up" : "warn-txt";
+        } else {
+          lState = "OVER"; lText = "已跌 -" + fmt(Math.max(0, (1 - px / hi1h) * 100), 2) + "% 过深 · 防接飞刀"; lCls = "warn-txt";
+        }
+        return { sState: sState, sText: sText, sCls: sCls, lState: lState, lText: lText, lCls: lCls };
       }
 
       function p5RecomputeCardFromKlines(card, raw) {
@@ -2471,7 +2600,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2783,6 +2912,28 @@
               '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
               '</div>' +
               '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
+              (function () {
+                var eg = c.entry_guide;
+                if (!eg || !eg.short || !eg.long) return '';
+                var ev = p5EvalEntryStatus(eg, lpx) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
+                var pri = eg.primary || "BOTH";
+                var mkShort = function (isPri) {
+                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">逆1h慎空</span>' : '<span class="pill">空参考</span>');
+                  return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
+                    '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
+                    '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
+                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + clean(ev.sText) + '</span><span>锚点：' + clean(eg.short.anchor || "EMA20/VWAP") + '</span></div></div>';
+                };
+                var mkLong = function (isPri) {
+                  var tag = pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">逆1h慎接</span>' : '<span class="pill">多参考</span>');
+                  return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
+                    '<div class="eg-head"><span class="eg-title up">▲ 做多回调区 ' + tag + '</span>' +
+                    '<span class="eg-px num">$' + fmt(eg.long.lo, dec) + ' ~ $' + fmt(eg.long.hi, dec) + ' <span class="muted">(-' + fmt(eg.long.pct_lo, 2) + '%~-' + fmt(eg.long.pct_hi, 2) + '%)</span></span></div>' +
+                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + clean(ev.lText) + '</span><span>锚点：' + clean(eg.long.anchor || "EMA20/VWAP") + '</span></div></div>';
+                };
+                var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
+                return '<div class="eg-box">' + rowsHtml + '</div>';
+              })() +
               (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && lpx <= tk.sl_price) || (tk.side === -1 && lpx >= tk.sl_price))) ? (function () {
                 var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
                 var showEp = inZone ? lpx : tk.entry_price;
