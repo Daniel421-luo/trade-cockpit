@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.8.1</span>
+        <span id="pill-ver" class="pill">v8.9</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1998,12 +1998,96 @@
         if (!tok) return Promise.resolve(null);
         var ctrl = new AbortController();
         var tm = setTimeout(function () { ctrl.abort(); }, 9000);
-        return fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/perp500_cloud_cards.json?ref=main", {
+        return fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/perp500_cloud_cards.json?ref=main&_ts=" + Date.now(), {
           signal: ctrl.signal, cache: "no-store",
           headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" }
         }).then(function (r) { clearTimeout(tm); return r.ok ? r.json() : null; })
           .then(function (j) { return (j && j.content) ? JSON.parse(b64ToUtf8(j.content)) : null; })
           .catch(function () { clearTimeout(tm); return null; });
+      }
+
+      function p5RebuildDerivedState(p5, cardsSnap) {
+        if (!p5) return p5;
+        var led = p5.ledger || { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, open_positions: [], closed_trades: [], daily_reviews: [] };
+        var cards = (cardsSnap && cardsSnap.length) ? cardsSnap : (p5.cards || []);
+        var bySym = {};
+        cards.forEach(function (c) { bySym[c.sym] = c; });
+        var oldById = {};
+        (p5.open_positions || []).forEach(function (op) { if (op && op.id) oldById[op.id] = op; });
+        var totOpenPnl = 0;
+        var enriched = (led.open_positions || []).map(function (p) {
+          var cc = bySym[p.sym] || {};
+          var old = oldById[p.id] || {};
+          var ep = Number(p.entry_price || 0);
+          var qty = Number(p.qty || 0);
+          var margin = Number(p.margin_u || 50);
+          var side = p.direction === "LONG" ? 1 : -1;
+          var lpx = p5LivePx(p.sym, (cc.live_px > 0 ? cc.live_px : (old.live_px > 0 ? old.live_px : ep)));
+          var pnl = Math.round((lpx - ep) * side * qty * 100) / 100;
+          totOpenPnl += pnl;
+          var osl = Number(p.orig_sl_price || p.sl_price || 0);
+          var uR = (osl > 0 && Math.abs(ep - osl) > 1e-6) ? Math.round(((lpx - ep) * side) / Math.abs(ep - osl) * 100) / 100 : null;
+          return Object.assign({}, old, p, {
+            name: cc.name || p.name || old.name || "自选合约",
+            tier: cc.tier || p.tier || old.tier || "custom",
+            live_px: lpx,
+            pnl_u: pnl,
+            pnl_margin_pct: margin > 0 ? Math.round((pnl / margin) * 1000) / 10 : 0,
+            uR: uR,
+            tf_trends: cc.tf_trends || old.tf_trends || null
+          });
+        });
+        var closed = led.closed_trades || [];
+        var wins = closed.filter(function (t) { return Number(t.net_pnl_u || 0) > 0; });
+        var losses = closed.filter(function (t) { return Number(t.net_pnl_u || 0) <= 0; });
+        var gp = wins.reduce(function (a, x) { return a + Number(x.net_pnl_u || 0); }, 0);
+        var gl = Math.abs(losses.reduce(function (a, x) { return a + Number(x.net_pnl_u || 0); }, 0));
+        var pf = gl > 1e-9 ? Math.round((gp / gl) * 100) / 100 : (gp > 0 ? 9.9 : 0);
+        var todayStr = bjToday();
+        var rootSet = {};
+        (led.open_positions || []).forEach(function (p) { if (p.entry_bj_date === todayStr) rootSet[p.parent_pos_id || String(p.id || "").split("_p")[0]] = 1; });
+        closed.forEach(function (c) { if (c.entry_bj_date === todayStr) rootSet[c.parent_pos_id || String(c.id || "").split("_p")[0]] = 1; });
+        var byDay = {};
+        var revMap = {};
+        (led.daily_reviews || []).forEach(function (r) { if (r && r.date) revMap[r.date] = r; });
+        var ensureDay = function (d) { if (!byDay[d]) byDay[d] = { date: d, closed: [], open_cnt: 0, flags: [] }; return byDay[d]; };
+        closed.forEach(function (t) {
+          var g = ensureDay(t.entry_bj_date || todayStr);
+          g.closed.push(t);
+          (t.flags || []).forEach(function (fl) { if (g.flags.indexOf(fl) < 0) g.flags.push(fl); });
+        });
+        (led.open_positions || []).forEach(function (p) {
+          var g = ensureDay(p.entry_bj_date || todayStr);
+          g.open_cnt += 1;
+          (p.flags || []).forEach(function (fl) { if (g.flags.indexOf(fl) < 0) g.flags.push(fl); });
+        });
+        Object.keys(revMap).forEach(ensureDay);
+        ensureDay(todayStr);
+        var days = Object.keys(byDay).sort().reverse().slice(0, 14).map(function (d) {
+          var g = byDay[d];
+          var dw = g.closed.filter(function (x) { return Number(x.net_pnl_u || 0) > 0; });
+          var dnet = Math.round(g.closed.reduce(function (a, x) { return a + Number(x.net_pnl_u || 0); }, 0) * 100) / 100;
+          var dfee = Math.round(g.closed.reduce(function (a, x) { return a + Number(x.total_fee_u || 0); }, 0) * 100) / 100;
+          return {
+            date: d, closed_cnt: g.closed.length, open_cnt: g.open_cnt, win_cnt: dw.length,
+            win_rate: g.closed.length ? Math.round((dw.length / g.closed.length) * 1000) / 10 : 0,
+            net_pnl_u: dnet, fee_u: dfee, flags: g.flags,
+            diagnosis: g.flags.length ? ("纪律提醒：" + g.flags.join(" / ")) : "无违规记录 · 守纪运行",
+            review: revMap[d] || null
+          };
+        });
+        p5.open_positions = enriched;
+        p5.total_open_pnl_u = Math.round(totOpenPnl * 100) / 100;
+        p5.today_trades = Object.keys(rootSet).length;
+        p5.closed_summary = {
+          count: closed.length,
+          win_rate: closed.length ? Math.round((wins.length / closed.length) * 1000) / 10 : 0,
+          pf: pf,
+          net_pnl_u: Math.round((Number(led.equity_u || 500) - Number(led.initial_capital_u || 500)) * 100) / 100,
+          cum_fee_u: Math.round(Number(led.cum_fee_u || 0) * 100) / 100
+        };
+        p5.daily_digest = { today: days.filter(function (r) { return r.date === todayStr; })[0] || days[0] || null, days: days };
+        return p5;
       }
 
       function p5ApplyCloudCards(p5, cloud) {
@@ -2018,15 +2102,8 @@
         Object.keys(ex).forEach(function (sym) {
           if (ex[sym] > 0) ws.okx[sym.replace(/USDT$/, "")] = { px: ex[sym], t: Date.now() };
         });
-        var bySym = {};
-        cloud.cards.forEach(function (c) { bySym[c.sym] = c; });
-        (p5.open_positions || []).forEach(function (op) {
-          var cc = bySym[op.sym];
-          var lpx = (cc && cc.live_px > 0) ? cc.live_px : (ex[op.sym] || op.live_px);
-          if (lpx > 0) op.live_px = lpx;
-          if (cc && cc.tf_trends) op.tf_trends = cc.tf_trends;
-        });
         p5.cards = cloud.cards;
+        p5RebuildDerivedState(p5, cloud.cards);
         p5.updated_bj = cloud.updated_bj || p5.updated_bj;
         p5.client_live_ts = Number(cloud.updated_ts_ms || Date.now());
         p5.client_src = cloud.source || "海外云端";
@@ -2390,19 +2467,30 @@
           }
           led.updated_at = nowIso;
           ud.perp500_ledger = led;
-          if (ud.perp500) {
-            ud.perp500.ledger = led;
-            ud.perp500.open_positions = led.open_positions;
-          }
-        }, "sync(mobile v8.6.2): perp500").then(function (ud) {
+          if (!ud.perp500) ud.perp500 = { cards: cardsSnap };
+          ud.perp500.ledger = led;
+          if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
+          p5RebuildDerivedState(ud.perp500, cardsSnap);
+        }, "sync(mobile v8.9): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
           p5TopForm = null;
+          var prevCards = (state && state.perp500 && state.perp500.cards) || [];
+          var prevLiveTs = (state && state.perp500 && state.perp500.client_live_ts) || 0;
+          var prevSrc = (state && state.perp500 && state.perp500.client_src) || "";
+          var prevUpd = (state && state.perp500 && state.perp500.updated_bj) || "";
           state.perp500 = ud.perp500;
+          if (prevCards.length && prevLiveTs) {
+            state.perp500.cards = prevCards;
+            state.perp500.client_live_ts = prevLiveTs;
+            state.perp500.client_src = prevSrc;
+            state.perp500.updated_bj = prevUpd;
+            p5RebuildDerivedState(state.perp500, prevCards);
+          }
           cacheState();
           renderPerp500();
-          setText(msgId || "p5-msg", "已同步至私有云仓", "ok-txt");
+          setText(msgId || "p5-msg", "已同步至私有云仓（Mac 刷新即见）", "ok-txt");
         }).catch(function (e) { setText(msgId || "p5-msg", String(e && e.message) || "同步失败", "bad-txt"); });
       }
 
@@ -3632,7 +3720,7 @@
           if (!tok) { reject(new Error("NO_TOKEN")); return; }
           var ctrl = new AbortController();
           var tm = setTimeout(function () { ctrl.abort(); }, 10000);
-          fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/compact_private.json?ref=main", {
+          fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/compact_private.json?ref=main&_ts=" + Date.now(), {
             signal: ctrl.signal, cache: "no-store",
             headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" }
           }).then(function (r) {
@@ -3648,8 +3736,9 @@
           });
         });
       }
-      function ghPut(mutator, msg) {
+      function ghPut(mutator, msg, retryLeft) {
         var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
+        var left = retryLeft == null ? 2 : retryLeft;
         return ghGet(tok).then(function (cur) {
           var ud = cur.data;
           mutator(ud);
@@ -3658,14 +3747,24 @@
             method: "PUT",
             headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
             body: JSON.stringify({ message: msg, content: utf8ToB64(JSON.stringify(ud)), sha: cur.sha })
-          }).then(function (r) { if (!r.ok) throw new Error("PUT_" + r.status); return ud; });
+          }).then(function (r) {
+            if (r.status === 409 && left > 0) return ghPut(mutator, msg, left - 1);
+            if (!r.ok) throw new Error("PUT_" + r.status);
+            return ud;
+          });
         });
       }
       function fromCloud(ud) {
+        var p5 = ud.perp500 ? Object.assign({}, ud.perp500) : null;
+        if (ud.perp500_ledger) {
+          if (!p5) p5 = { cards: [] };
+          p5.ledger = ud.perp500_ledger;
+          p5RebuildDerivedState(p5, p5.cards || []);
+        }
         return {
           v: 5, equity: ud.equity, plan: ud.plan || {}, whitelist: ud.whitelist || null, strategy: ud.strategy || null,
           us_positions: ud.us_positions || { open: [], closed: [] },
-          perp500: ud.perp500 || null,
+          perp500: p5,
           journals: ud.journals || [], fee_audit: ud.fee_audit || {}, sheets: ud.sheets || { daily: null, weekly: null, errors: [] },
           market_snapshot: ud.market_snapshot || {}, contracts: seed.contracts || CONTRACTS, default_perps: seed.default_perps,
           tech_chains: seed.tech_chains || []
