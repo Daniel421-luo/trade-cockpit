@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.8</span>
+        <span id="pill-ver" class="pill">v8.8.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -2034,8 +2034,42 @@
         return true;
       }
 
+      function ghTriggerPerp500Cloud(overrideTok) {
+        var tok = extractToken(overrideTok != null ? overrideTok : (localStorage.getItem("tc_gh_token") || ""));
+        if (!tok) return Promise.resolve(false);
+        var ctrl = new AbortController();
+        var tm = setTimeout(function () { ctrl.abort(); }, 8000);
+        return fetch("https://api.github.com/repos/" + DATA_REPO + "/actions/workflows/refresh_perp500.yml/dispatches", {
+          method: "POST", signal: ctrl.signal, cache: "no-store",
+          headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+          body: JSON.stringify({ ref: "main" })
+        }).then(function (r) { clearTimeout(tm); return r.status === 204 || r.ok; })
+          .catch(function () { clearTimeout(tm); return false; });
+      }
+
+      function p5WaitMs(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+      function p5TriggerAndPollCloud(p5, prevTsMs) {
+        return ghTriggerPerp500Cloud().then(function (sent) {
+          if (!sent) return null;
+          setText("p5-msg", "已触发海外云端实时拉取（约 8 秒完成，免代理）...", "muted");
+          var attempt = 0;
+          function poll() {
+            attempt++;
+            return p5WaitMs(attempt === 1 ? 5000 : 2500).then(function () {
+              return ghGetPerp500Cloud();
+            }).then(function (c) {
+              if (c && Number(c.updated_ts_ms || 0) > Number(prevTsMs || 0)) return c;
+              if (attempt >= 7) return c;
+              return poll();
+            });
+          }
+          return poll();
+        });
+      }
+
       var p5ClientInflight = null;
-      function p5ClientRefreshBinance() {
+      function p5ClientRefreshBinance(forceTrigger) {
         if (isLocalMac || isStaticPreview) return Promise.resolve(false);
         if (p5ClientInflight) return p5ClientInflight;
         var p5 = perp500State();
@@ -2043,9 +2077,12 @@
         var lastErr = "";
         var usedSrc = "";
 
-        // Step 1: VPN-free GitHub Actions cloud radar (updated every 5m overseas)
+        // Step 1: VPN-free GitHub Actions cloud radar (on-demand dispatch when stale or user taps refresh)
         p5ClientInflight = ghGetPerp500Cloud().then(function (cloud) {
-          if (cloud && cloud.updated_ts_ms && (Date.now() - Number(cloud.updated_ts_ms) <= 15 * 60 * 1000)) {
+          var prevTs = Number((cloud && cloud.updated_ts_ms) || 0);
+          var cloudAgeMs = prevTs > 0 ? (Date.now() - prevTs) : 99999999;
+          var needTrigger = Boolean(forceTrigger && cloudAgeMs > 45 * 1000) || (cloudAgeMs > 5 * 60 * 1000);
+          if (cloud && !needTrigger && cloudAgeMs <= 15 * 60 * 1000) {
             if (p5ApplyCloudCards(p5, cloud)) {
               if (!state) state = {};
               state.perp500 = p5;
@@ -2054,65 +2091,59 @@
               return true;
             }
           }
-          // Step 2: Fallback to direct Binance/OKX if cloud snapshot is older than 15m (e.g. off-hours)
-          if (!cards.length) {
-            if (cloud && p5ApplyCloudCards(p5, cloud)) {
-              if (!state) state = {};
-              state.perp500 = p5;
-              if (activeTab === "perp500") renderPerp500();
-              return true;
-            }
-            return false;
-          }
-          var fetchOne = function (c) {
-            return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 7000)
-              .then(function (raw) {
-                var ok = p5RecomputeCardFromKlines(c, raw);
-                if (ok) { usedSrc = usedSrc || "币安直连"; ws.binance[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
-                throw new Error("样本不足");
-              })
-              .catch(function (errBn) {
-                var inst = p5OkxInstId(c.sym);
-                return Promise.all([
-                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=5m&limit=100", 7000),
-                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=15m&limit=100", 7000),
-                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=1H&limit=100", 7000)
-                ]).then(function (arr) {
-                  var p5b = p5ParseOkxBars(arr[0] && arr[0].data, 300000);
-                  var p15 = p5ParseOkxBars(arr[1] && arr[1].data, 900000);
-                  var p1h = p5ParseOkxBars(arr[2] && arr[2].data, 3600000);
-                  var ok = p5RecomputeCardFromTfs(c, p5b.bars, p15.bars, p1h.bars, p5b.livePx);
-                  if (ok) { usedSrc = usedSrc || "OKX直连"; ws.okx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
-                  lastErr = "币安(" + (errBn && errBn.message || "失败") + ")";
-                  return false;
-                }).catch(function (errOkx) {
-                  lastErr = "币安(" + (errBn && errBn.message || "超时") + ") / OKX(" + (errOkx && errOkx.message || "超时") + ")";
-                  return false;
-                });
-              });
-          };
-          return Promise.all(cards.map(fetchOne)).then(function (results) {
-            var okCnt = results.filter(Boolean).length;
-            if (okCnt > 0) {
-              p5.updated_bj = bjIso(bjNow()).replace("T", " ");
-              p5.client_live_ts = Date.now();
-              p5.client_src = usedSrc || "直连实时";
-              p5.client_fetch_err = "";
+          return (needTrigger ? p5TriggerAndPollCloud(p5, prevTs) : Promise.resolve(null)).then(function (freshCloud) {
+            var useC = (freshCloud && Number(freshCloud.updated_ts_ms || 0) >= prevTs) ? freshCloud : cloud;
+            var useAgeMs = (useC && useC.updated_ts_ms) ? (Date.now() - Number(useC.updated_ts_ms)) : 99999999;
+            if (useC && useAgeMs <= 15 * 60 * 1000 && p5ApplyCloudCards(p5, useC)) {
               if (!state) state = {};
               state.perp500 = p5;
               if (activeTab === "perp500") renderPerp500();
               stampRefreshTime();
               return true;
             }
-            if (cloud && p5ApplyCloudCards(p5, cloud)) {
-              if (!state) state = {};
-              state.perp500 = p5;
-              if (activeTab === "perp500") renderPerp500();
+            if (!cards.length) {
+              if (useC && p5ApplyCloudCards(p5, useC)) {
+                if (!state) state = {};
+                state.perp500 = p5;
+                if (activeTab === "perp500") renderPerp500();
+                return true;
+              }
               return false;
             }
-            p5.client_fetch_err = "当前非云端定时窗口且手机未连代理 [" + (lastErr || "超时") + "]，已屏蔽过期信号";
-            if (activeTab === "perp500") renderPerp500();
-            return false;
+            var fetchOne = function (c) {
+              return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 6000)
+                .then(function (raw) {
+                  var ok = p5RecomputeCardFromKlines(c, raw);
+                  if (ok) { usedSrc = usedSrc || "币安直连"; ws.binance[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
+                  throw new Error("样本不足");
+                })
+                .catch(function (errBn) {
+                  lastErr = "币安(" + (errBn && errBn.message || "超时") + ")";
+                  return false;
+                });
+            };
+            return Promise.all(cards.map(fetchOne)).then(function (results) {
+              var okCnt = results.filter(Boolean).length;
+              if (okCnt > 0) {
+                p5.updated_bj = bjIso(bjNow()).replace("T", " ");
+                p5.client_live_ts = Date.now();
+                p5.client_src = usedSrc || "直连实时";
+                p5.client_fetch_err = "";
+                if (!state) state = {};
+                state.perp500 = p5;
+                if (activeTab === "perp500") renderPerp500();
+                stampRefreshTime();
+                return true;
+              }
+              if (useC && p5ApplyCloudCards(p5, useC)) {
+                if (!state) state = {};
+                state.perp500 = p5;
+                if (activeTab === "perp500") renderPerp500();
+              }
+              p5.client_fetch_err = "云端刷新排队较慢，请 10 秒后再点一次刷新 [" + (lastErr || "等待云端") + "]";
+              if (activeTab === "perp500") renderPerp500();
+              return false;
+            });
           });
         }).finally(function () { p5ClientInflight = null; });
         return p5ClientInflight;
@@ -2141,7 +2172,7 @@
           if (prevLiveTs && state.perp500) state.perp500.client_live_ts = 0;
           cacheState();
         }).catch(function () {}) : Promise.resolve();
-        pCloud.then(function () { return p5ClientRefreshBinance(); }).then(function (ok) {
+        pCloud.then(function () { return p5ClientRefreshBinance(true); }).then(function (ok) {
           renderPerp500();
           if (ok) { stampRefreshTime(); setText("p5-msg", "已更新最新三周期趋势（" + ((state && state.perp500 && state.perp500.client_src) || "直连") + "）", "ok-txt"); }
           else setText("p5-msg", (state && state.perp500 && state.perp500.client_fetch_err) || "无法直连行情，已屏蔽过期信号", "bad-txt");
@@ -3693,7 +3724,7 @@
           } else {
             var tok = extractToken(localStorage.getItem("tc_gh_token") || "");
             var pCloud = tok ? ghGet(tok).then(function (res) { state = fromCloud(res.data); cacheState(); }).catch(function () {}) : Promise.resolve();
-            var pExtra = activeTab === "perp500" ? pCloud.then(function () { return p5ClientRefreshBinance(); }) : pullTencent().catch(function () {});
+            var pExtra = activeTab === "perp500" ? pCloud.then(function () { return p5ClientRefreshBinance(true); }) : pullTencent().catch(function () {});
             Promise.all([pCloud, pExtra]).then(function () {
               switchTab(activeTab);
               if (activeTab === "main") tickMainPrices();
