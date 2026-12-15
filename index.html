@@ -557,7 +557,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.7.2</span>
+        <span id="pill-ver" class="pill">v8.8</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1993,82 +1993,128 @@
           .catch(function (e) { clearTimeout(tm); throw e; });
       }
 
+      function ghGetPerp500Cloud(overrideTok) {
+        var tok = extractToken(overrideTok != null ? overrideTok : (localStorage.getItem("tc_gh_token") || ""));
+        if (!tok) return Promise.resolve(null);
+        var ctrl = new AbortController();
+        var tm = setTimeout(function () { ctrl.abort(); }, 9000);
+        return fetch("https://api.github.com/repos/" + DATA_REPO + "/contents/state/perp500_cloud_cards.json?ref=main", {
+          signal: ctrl.signal, cache: "no-store",
+          headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" }
+        }).then(function (r) { clearTimeout(tm); return r.ok ? r.json() : null; })
+          .then(function (j) { return (j && j.content) ? JSON.parse(b64ToUtf8(j.content)) : null; })
+          .catch(function () { clearTimeout(tm); return null; });
+      }
+
+      function p5ApplyCloudCards(p5, cloud) {
+        if (!cloud || !Array.isArray(cloud.cards) || !cloud.cards.length) return false;
+        var led = p5.ledger || {};
+        var po = led.push_overrides || {};
+        cloud.cards.forEach(function (c) {
+          if (c.sym in po) c.push_enabled = !!po[c.sym];
+          if (c.live_px > 0) ws.okx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() };
+        });
+        var ex = cloud.extra_px || {};
+        Object.keys(ex).forEach(function (sym) {
+          if (ex[sym] > 0) ws.okx[sym.replace(/USDT$/, "")] = { px: ex[sym], t: Date.now() };
+        });
+        var bySym = {};
+        cloud.cards.forEach(function (c) { bySym[c.sym] = c; });
+        (p5.open_positions || []).forEach(function (op) {
+          var cc = bySym[op.sym];
+          var lpx = (cc && cc.live_px > 0) ? cc.live_px : (ex[op.sym] || op.live_px);
+          if (lpx > 0) op.live_px = lpx;
+          if (cc && cc.tf_trends) op.tf_trends = cc.tf_trends;
+        });
+        p5.cards = cloud.cards;
+        p5.updated_bj = cloud.updated_bj || p5.updated_bj;
+        p5.client_live_ts = Number(cloud.updated_ts_ms || Date.now());
+        p5.client_src = cloud.source || "海外云端";
+        p5.client_fetch_err = "";
+        return true;
+      }
+
       var p5ClientInflight = null;
       function p5ClientRefreshBinance() {
         if (isLocalMac || isStaticPreview) return Promise.resolve(false);
         if (p5ClientInflight) return p5ClientInflight;
         var p5 = perp500State();
         var cards = p5.cards || [];
-        if (!cards.length) return Promise.resolve(false);
         var lastErr = "";
         var usedSrc = "";
-        var fetchOne = function (c) {
-          return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 8000)
-            .then(function (raw) {
-              var ok = p5RecomputeCardFromKlines(c, raw);
-              if (ok) {
-                usedSrc = usedSrc || "币安直连";
-                ws.binance[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() };
-                return true;
-              }
-              throw new Error("样本不足");
-            })
-            .catch(function (errBn) {
-              var inst = p5OkxInstId(c.sym);
-              return Promise.all([
-                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=5m&limit=100", 8000),
-                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=15m&limit=100", 8000),
-                p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=1H&limit=100", 8000)
-              ]).then(function (arr) {
-                var p5b = p5ParseOkxBars(arr[0] && arr[0].data, 300000);
-                var p15 = p5ParseOkxBars(arr[1] && arr[1].data, 900000);
-                var p1h = p5ParseOkxBars(arr[2] && arr[2].data, 3600000);
-                var ok = p5RecomputeCardFromTfs(c, p5b.bars, p15.bars, p1h.bars, p5b.livePx);
-                if (ok) {
-                  usedSrc = usedSrc || "OKX备源";
-                  ws.okx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() };
-                  return true;
-                }
-                lastErr = "币安(" + (errBn && errBn.message || "失败") + ") / OKX解析失败";
-                return false;
-              }).catch(function (errOkx) {
-                lastErr = "币安(" + (errBn && errBn.message || "超时") + ") / OKX(" + (errOkx && errOkx.message || "超时") + ")";
-                return false;
-              });
-            });
-        };
-        var extraSyms = [];
-        (p5.open_positions || []).forEach(function (op) {
-          if (!cards.some(function (c) { return c.sym === op.sym; }) && extraSyms.indexOf(op.sym) < 0) extraSyms.push(op.sym);
-        });
-        var fetchExtra = extraSyms.map(function (sym) {
-          return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/ticker/price?symbol=" + encodeURIComponent(sym), 6000)
-            .then(function (d) {
-              if (d && Number(d.price) > 0) {
-                var px = Number(d.price);
-                ws.binance[sym.replace(/USDT$/, "")] = { px: px, t: Date.now() };
-                (p5.open_positions || []).forEach(function (op) { if (op.sym === sym) op.live_px = px; });
-              }
-            }).catch(function () {});
-        });
-        p5ClientInflight = Promise.all(cards.map(fetchOne).concat(fetchExtra)).then(function (results) {
-          p5ClientInflight = null;
-          var okCnt = results.slice(0, cards.length).filter(Boolean).length;
-          if (okCnt > 0) {
-            p5.updated_bj = bjIso(bjNow()).replace("T", " ");
-            p5.client_live_ts = Date.now();
-            p5.client_src = usedSrc || "直连实时";
-            p5.client_fetch_err = "";
-            if (!state) state = {};
-            state.perp500 = p5;
-            if (activeTab === "perp500") renderPerp500();
-            stampRefreshTime();
-            return true;
+
+        // Step 1: VPN-free GitHub Actions cloud radar (updated every 5m overseas)
+        p5ClientInflight = ghGetPerp500Cloud().then(function (cloud) {
+          if (cloud && cloud.updated_ts_ms && (Date.now() - Number(cloud.updated_ts_ms) <= 15 * 60 * 1000)) {
+            if (p5ApplyCloudCards(p5, cloud)) {
+              if (!state) state = {};
+              state.perp500 = p5;
+              if (activeTab === "perp500") renderPerp500();
+              stampRefreshTime();
+              return true;
+            }
           }
-          p5.client_fetch_err = "手机直连行情失败 [" + (lastErr || "网络超时") + "]（如遇451请切换日本/台湾节点），已屏蔽过期信号";
-          if (activeTab === "perp500") renderPerp500();
-          return false;
-        }).catch(function () { p5ClientInflight = null; return false; });
+          // Step 2: Fallback to direct Binance/OKX if cloud snapshot is older than 15m (e.g. off-hours)
+          if (!cards.length) {
+            if (cloud && p5ApplyCloudCards(p5, cloud)) {
+              if (!state) state = {};
+              state.perp500 = p5;
+              if (activeTab === "perp500") renderPerp500();
+              return true;
+            }
+            return false;
+          }
+          var fetchOne = function (c) {
+            return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 7000)
+              .then(function (raw) {
+                var ok = p5RecomputeCardFromKlines(c, raw);
+                if (ok) { usedSrc = usedSrc || "币安直连"; ws.binance[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
+                throw new Error("样本不足");
+              })
+              .catch(function (errBn) {
+                var inst = p5OkxInstId(c.sym);
+                return Promise.all([
+                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=5m&limit=100", 7000),
+                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=15m&limit=100", 7000),
+                  p5FetchWithTimeout("https://www.okx.com/api/v5/market/candles?instId=" + encodeURIComponent(inst) + "&bar=1H&limit=100", 7000)
+                ]).then(function (arr) {
+                  var p5b = p5ParseOkxBars(arr[0] && arr[0].data, 300000);
+                  var p15 = p5ParseOkxBars(arr[1] && arr[1].data, 900000);
+                  var p1h = p5ParseOkxBars(arr[2] && arr[2].data, 3600000);
+                  var ok = p5RecomputeCardFromTfs(c, p5b.bars, p15.bars, p1h.bars, p5b.livePx);
+                  if (ok) { usedSrc = usedSrc || "OKX直连"; ws.okx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
+                  lastErr = "币安(" + (errBn && errBn.message || "失败") + ")";
+                  return false;
+                }).catch(function (errOkx) {
+                  lastErr = "币安(" + (errBn && errBn.message || "超时") + ") / OKX(" + (errOkx && errOkx.message || "超时") + ")";
+                  return false;
+                });
+              });
+          };
+          return Promise.all(cards.map(fetchOne)).then(function (results) {
+            var okCnt = results.filter(Boolean).length;
+            if (okCnt > 0) {
+              p5.updated_bj = bjIso(bjNow()).replace("T", " ");
+              p5.client_live_ts = Date.now();
+              p5.client_src = usedSrc || "直连实时";
+              p5.client_fetch_err = "";
+              if (!state) state = {};
+              state.perp500 = p5;
+              if (activeTab === "perp500") renderPerp500();
+              stampRefreshTime();
+              return true;
+            }
+            if (cloud && p5ApplyCloudCards(p5, cloud)) {
+              if (!state) state = {};
+              state.perp500 = p5;
+              if (activeTab === "perp500") renderPerp500();
+              return false;
+            }
+            p5.client_fetch_err = "当前非云端定时窗口且手机未连代理 [" + (lastErr || "超时") + "]，已屏蔽过期信号";
+            if (activeTab === "perp500") renderPerp500();
+            return false;
+          });
+        }).finally(function () { p5ClientInflight = null; });
         return p5ClientInflight;
       }
 
@@ -2380,12 +2426,12 @@
         var prePx = preCard ? p5LivePx(preCard.sym, preCard.live_px) : "";
         var preTk = preCard && preCard.ticket;
         var ageMin = p5DataAgeMin(p5);
-        var isStale = Boolean(p5.client_fetch_err) || ageMin > 10;
+        var isStale = Boolean(p5.client_fetch_err) || ageMin > 15;
         var staleBanner = "";
         if (p5.client_fetch_err) {
           staleBanner = '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(p5.client_fetch_err) + '</div>';
-        } else if (ageMin > 5) {
-          staleBanner = '<div class="banner banner-stop" style="margin-top: 8px;">行情快照已过期 ' + Math.round(ageMin) + ' 分钟（上次更新 ' + esc(p5.updated_bj || "--") + '），已自动隐藏触发买卖单！请确保代理畅通后点「立即刷新趋势」。</div>';
+        } else if (ageMin > 15) {
+          staleBanner = '<div class="banner banner-stop" style="margin-top: 8px;">行情快照已过期 ' + Math.round(ageMin) + ' 分钟（上次更新 ' + esc(p5.updated_bj || "--") + '），已自动隐藏触发买卖单！请点「立即刷新趋势」。</div>';
         }
         var h = [];
 
@@ -2394,7 +2440,7 @@
           '<div class="row-between">' +
           '<div style="flex: 1 1 300px; min-width: 0;">' +
           '<div class="hero-title">币安 500U 趋势雷达 & 实盘复盘本</div>' +
-          '<div class="hero-sub">手机可直连币安独立刷新三周期趋势（不依赖电脑开机） · 过期行情自动熔断屏蔽买卖单</div>' +
+          '<div class="hero-sub">海外云端交易时段每 5 分钟自动更新（手机免代理、电脑关机也能看） · 过期行情自动熔断屏蔽买卖单</div>' +
           '</div>' +
           '<div class="row">' +
           '<button type="button" class="btn btn-primary" id="p5-scan-btn">立即刷新趋势</button>' +
