@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.6</span>
+        <span id="pill-ver" class="pill">v8.9.7</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.6", "pill");
+        setText("pill-ver", "v8.9.7", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2650,7 +2650,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.6): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.7): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2988,7 +2988,7 @@
                 var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
                 return '<div class="eg-box">' + rowsHtml + '</div>';
               })() +
-              (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && lpx <= tk.sl_price) || (tk.side === -1 && lpx >= tk.sl_price))) ? (function () {
+              (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
                 var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
                 var showEp = inZone ? lpx : tk.entry_price;
                 var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
