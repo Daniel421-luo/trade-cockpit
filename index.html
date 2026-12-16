@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.5</span>
+        <span id="pill-ver" class="pill">v8.9.6</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.5", "pill");
+        setText("pill-ver", "v8.9.6", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1535,7 +1535,6 @@
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > maxLev) fl.push("杠杆超" + maxLev + "x");
         if (margin > 100) fl.push("单笔超100U");
-        else if (tier !== "green" && margin > 50) fl.push("黄红灯超50U");
         if (tier === "red") fl.push("红灯标的开仓");
         else if (tier === "custom") fl.push("池外自选合约");
         if (dayCntBefore >= 3) fl.push("当日超3笔");
@@ -2651,7 +2650,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.5): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.6): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2764,7 +2763,7 @@
             '<div class="field"><label for="p5t-sym">合约代码（可手输）</label><input id="p5t-sym" class="input" list="p5-sym-opts" value="' + esc(p5PrefillSym) + '"></div>' +
             '<div class="field"><label for="p5t-dir">方向</label><select id="p5t-dir" class="input"><option value="LONG"' + (preTk && preTk.direction === "LONG" ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + (preTk && preTk.direction === "SHORT" ? " selected" : "") + '>做空 SHORT</option></select></div>' +
             '<div class="field"><label for="p5t-px">开仓均价</label><input id="p5t-px" class="input" type="number" step="0.0001" value="' + esc(prePx || "") + '"></div>' +
-            '<div class="field"><label for="p5t-mgn">保证金(U · 与持仓USDT二选一)</label><input id="p5t-mgn" class="input" type="number" step="0.1" value="' + esc((preTk && preTk.margin_u) || 50) + '"></div>' +
+            '<div class="field"><label for="p5t-mgn">保证金(U · 与持仓USDT二选一)</label><input id="p5t-mgn" class="input" type="number" step="0.1" value="' + esc((preTk && preTk.margin_u) || 100) + '"></div>' +
             '<div class="field"><label for="p5t-notional">持仓数量 USDT (选填自动算)</label><input id="p5t-notional" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
             '<div class="field"><label for="p5t-lev">杠杆倍数(任意)</label><input id="p5t-lev" class="input" type="number" min="1" step="1" value="' + esc((preTk && preTk.leverage) || 5) + '"></div>' +
             '<div class="field"><label for="p5t-sl">止损价(选填)</label><input id="p5t-sl" class="input" type="number" step="0.0001" value="' + esc((preTk && preTk.sl_price) || "") + '" placeholder="未设可留空"></div>' +
@@ -2782,7 +2781,7 @@
             '<div class="field"><label for="p5q-ep">开仓均价</label><input id="p5q-ep" class="input" type="number" step="0.0001"></div>' +
             '<div class="field"><label for="p5q-xp">平仓均价</label><input id="p5q-xp" class="input" type="number" step="0.0001"></div>' +
             '<div class="field"><label for="p5q-net">实盈净额 U(选填优先)</label><input id="p5q-net" class="input" type="number" step="0.01" placeholder="直接填币安已实现盈亏"></div>' +
-            '<div class="field"><label for="p5q-mgn">保证金 U</label><input id="p5q-mgn" class="input" type="number" step="0.1" value="50"></div>' +
+            '<div class="field"><label for="p5q-mgn">保证金 U</label><input id="p5q-mgn" class="input" type="number" step="0.1" value="100"></div>' +
             '<div class="field"><label for="p5q-lev">杠杆倍数</label><input id="p5q-lev" class="input" type="number" min="1" step="1" value="5"></div>' +
             '<div class="field"><label for="p5q-rsn">原因/备注</label><input id="p5q-rsn" class="input" placeholder="如：日内快单止盈 / 扫损"></div>' +
             '</div><div class="row"><button type="submit" class="btn btn-primary">确认补录并更新余额</button><span id="p5q-msg" class="muted"></span></div></form>');
@@ -3011,7 +3010,7 @@
                 '<div class="form-grid">' +
                 '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
                 '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
-                '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 50) + '"></div>' +
+                '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
                 '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 25 : (c.sym === "BTCUSDT" ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 25 : (c.sym === "BTCUSDT" ? 15 : 10))) + '"></div>' +
                 '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
