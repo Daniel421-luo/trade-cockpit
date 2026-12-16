@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.2</span>
+        <span id="pill-ver" class="pill">v8.9.3</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1827,6 +1827,10 @@
         if ($("p5-open-tot")) {
           setText("p5-open-tot", "在手浮盈 " + fmtS(totPnl, 2) + " U", "num " + (totPnl >= 0 ? "up" : "down"));
         }
+        if ($("p5-eq-live")) {
+          var ledEq = Number((p5.ledger && p5.ledger.equity_u != null) ? p5.ledger.equity_u : 500);
+          setText("p5-eq-live", "含浮盈总计 " + fmt(ledEq + totPnl, 2) + " U");
+        }
         renderHeader(marketView(), (strategyData().regime) || {});
       }
 
@@ -2635,7 +2639,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.2): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.3): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2734,7 +2738,7 @@
           staleBanner +
           '<div id="p5-msg" class="muted" style="margin-top: 6px;"></div>' +
           '<div class="cards" style="margin-top: 10px;">' +
-          '<div class="card"><div class="kv-label">币安当前权益（基准 ' + fmt(initEq, 0) + 'U）</div><div class="kv-val num">' + fmt(eq, 2) + ' U</div><div class="num ' + (netPnl >= 0 ? "up" : "down") + '">累计 ' + fmtS(netPnl, 2) + ' U（' + fmtS((netPnl / Math.max(1, initEq)) * 100, 1) + '%）</div></div>' +
+          '<div class="card"><div class="kv-label">币安钱包余额（基准 ' + fmt(initEq, 0) + 'U）</div><div class="kv-val num">' + fmt(eq, 2) + ' U</div><div class="num ' + (netPnl >= 0 ? "up" : "down") + '">累计 ' + fmtS(netPnl, 2) + ' U（' + fmtS((netPnl / Math.max(1, initEq)) * 100, 1) + '%）</div><div id="p5-eq-live" class="muted num">含浮盈总计 ' + fmt(eq + Number(p5.total_open_pnl_u || 0), 2) + ' U</div></div>' +
           '<div class="card"><div class="kv-label">当前在手单子</div><div class="kv-val num">' + opens.length + ' 笔</div><div id="p5-open-tot" class="num ' + ((p5.total_open_pnl_u || 0) >= 0 ? "up" : "down") + '">在手浮盈 ' + fmtS(p5.total_open_pnl_u || 0, 2) + ' U</div></div>' +
           '<div class="card"><div class="kv-label">今日战绩（' + esc(todayRow.date || bjToday()) + '）</div><div class="kv-val num ' + (todayRow.net_pnl_u >= 0 ? "up" : "down") + '">' + fmtS(todayRow.net_pnl_u, 2) + ' U</div><div class="muted num">已平 ' + todayRow.closed_cnt + ' 笔 / 今日共 ' + (p5.today_trades || 0) + ' 笔</div></div>' +
           '<div class="card"><div class="kv-label">累计统计 & 鲜度</div><div class="kv-val num">PF ' + fmt(cs.pf || 0, 2) + '</div><div class="num ' + (isStale ? "bad-txt" : "ok-txt") + '">胜率 ' + fmt(cs.win_rate || 0, 1) + '% | ' + (isStale ? ('已过期 ' + Math.round(ageMin) + '分') : ('实时 ' + esc((p5.updated_bj || "--").slice(11)))) + '</div></div>' +
