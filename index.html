@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.7</span>
+        <span id="pill-ver" class="pill">v8.9.8</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.7", "pill");
+        setText("pill-ver", "v8.9.8", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1493,7 +1493,7 @@
       function perp500State() {
         return (state && state.perp500) || {
           updated_bj: "--",
-          risk: { initial_capital_u: 500, base_margin_u: 50, a_plus_margin_u: 100, stop_loss_margin_pct: 40, max_leverage: 10, max_trades_per_day: 3, fee_budget_u: 500 },
+          risk: { initial_capital_u: 500, base_margin_u: 100, a_plus_margin_u: 100, stop_loss_margin_pct: 40, max_leverage: 10, max_trades_per_day: 3, fee_budget_u: 500 },
           today_trades: 0,
           max_trades_per_day: 3,
           ledger: { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, fee_budget_u: 500, halted: false, halted_reason: "", push_overrides: {}, open_positions: [], closed_trades: [], daily_reviews: [] },
@@ -1531,7 +1531,7 @@
         var m5b = tft.m5 ? tft.m5.bias : null;
         var want = dir === "LONG" ? "BULL" : "BEAR";
         var opp = dir === "LONG" ? "BEAR" : "BULL";
-        var maxLev = Number((c && c.max_leverage) || (sym === "XAUUSDT" ? 25 : (sym === "BTCUSDT" ? 15 : 10)));
+        var maxLev = Number((c && c.max_leverage) || (sym === "XAUUSDT" ? 35 : (sym === "BTCUSDT" ? 15 : 10)));
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > maxLev) fl.push("杠杆超" + maxLev + "x");
         if (margin > 100) fl.push("单笔超100U");
@@ -2650,7 +2650,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.7): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.8): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3011,7 +3011,7 @@
                 '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
                 '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
                 '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
-                '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 25 : (c.sym === "BTCUSDT" ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 25 : (c.sym === "BTCUSDT" ? 15 : 10))) + '"></div>' +
+                '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : (c.sym === "BTCUSDT" ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : (c.sym === "BTCUSDT" ? 15 : 10))) + '"></div>' +
                 '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
                 '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
