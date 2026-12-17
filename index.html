@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.8</span>
+        <span id="pill-ver" class="pill">v8.9.9</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -748,8 +748,8 @@
 
       // ───────── 行情与策略数据合并 ─────────
       function perpKeys() {
-        var base = ((state && state.default_perps) || seed.default_perps || ["NVDA", "SKHYNIX", "MU", "SNDK", "ANT", "BTC", "XAU", "OPENAI"]).slice();
-        ["BTC", "XAU", "OPENAI", "SKHYNIX", "SNDK", "ANT", "NVDA"].forEach(function (k) { if (base.indexOf(k) < 0) base.push(k); });
+        var base = ((state && state.default_perps) || seed.default_perps || ["NVDA", "TSLA", "MU", "SNDK", "ANT", "BTC", "XAU", "OPENAI"]).slice();
+        ["BTC", "XAU", "TSLA", "OPENAI", "SKHYNIX", "SNDK", "ANT", "NVDA"].forEach(function (k) { if (base.indexOf(k) < 0) base.push(k); });
         return base;
       }
       function eqSyms() {
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.8", "pill");
+        setText("pill-ver", "v8.9.9", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1508,7 +1508,7 @@
       function p5NormSym(raw) {
         var s = String(raw || "").toUpperCase().trim();
         if (!s) return "";
-        var mp = { SKHY: "SKHYNIXUSDT", SKHYNIX: "SKHYNIXUSDT", SNDK: "SNDKUSDT", ANT: "ANTUSDT", BTC: "BTCUSDT", XAU: "XAUUSDT", GOLD: "XAUUSDT", NVDA: "NVDAUSDT", OPENAI: "OPENAIUSDT" };
+        var mp = { SKHY: "SKHYNIXUSDT", SKHYNIX: "SKHYNIXUSDT", SNDK: "SNDKUSDT", TSLA: "TSLAUSDT", ANT: "ANTUSDT", BTC: "BTCUSDT", XAU: "XAUUSDT", GOLD: "XAUUSDT", NVDA: "NVDAUSDT", OPENAI: "OPENAIUSDT" };
         if (mp[s]) return mp[s];
         return /(USDT|USDC|USD)$/.test(s) ? s : (s + "USDT");
       }
@@ -1531,7 +1531,7 @@
         var m5b = tft.m5 ? tft.m5.bias : null;
         var want = dir === "LONG" ? "BULL" : "BEAR";
         var opp = dir === "LONG" ? "BEAR" : "BULL";
-        var maxLev = Number((c && c.max_leverage) || (sym === "XAUUSDT" ? 35 : (sym === "BTCUSDT" ? 15 : 10)));
+        var maxLev = Number((c && c.max_leverage) || (sym === "XAUUSDT" ? 35 : ((sym === "BTCUSDT" || sym === "TSLAUSDT") ? 15 : 10)));
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > maxLev) fl.push("杠杆超" + maxLev + "x");
         if (margin > 100) fl.push("单笔超100U");
@@ -2030,6 +2030,7 @@
       var P5_ENTRY_CALIB = {
         SKHYNIXUSDT: [0.85, 1.45, 1.85, "EMA20/VWAP近端", 0.80, 1.25, 1.75, "EMA20/KRX上沿+5m企稳"],
         SNDKUSDT:    [0.85, 1.55, 2.00, "时段VWAP/EMA20", 1.00, 1.55, 2.10, "15m EMA20下沿+5m反包"],
+        TSLAUSDT:    [0.95, 1.60, 1.90, "VWAP/EMA20压制", 0.95, 1.65, 2.25, "VWAP放量收复+5m阳线"],
         ANTUSDT:     [1.00, 1.65, 2.10, "EMA20/VWAP近端", 1.15, 1.75, 2.25, "15m EMA20~VWAP+5m企稳"],
         BTCUSDT:     [1.10, 1.80, 2.35, "15m EMA20/VWAP", 1.00, 1.65, 2.20, "0.8×ATR~VWAP+5m企稳"],
         XAUUSDT:     [1.05, 1.65, 2.20, "15m EMA20精准区", 0.85, 1.45, 2.00, "EMA20/VWAP+5m企稳"]
@@ -2111,7 +2112,7 @@
       }
 
       function p5OkxInstId(sym) {
-        var mp = { SKHYNIXUSDT: "SKHYNIX-USDT-SWAP", SNDKUSDT: "SNDK-USDT-SWAP", ANTUSDT: "ANTHROPIC-USDT-SWAP", BTCUSDT: "BTC-USDT-SWAP", XAUUSDT: "XAU-USDT-SWAP", NVDAUSDT: "NVDA-USDT-SWAP" };
+        var mp = { SKHYNIXUSDT: "SKHYNIX-USDT-SWAP", SNDKUSDT: "SNDK-USDT-SWAP", TSLAUSDT: "TSLA-USDT-SWAP", ANTUSDT: "ANTHROPIC-USDT-SWAP", BTCUSDT: "BTC-USDT-SWAP", XAUUSDT: "XAU-USDT-SWAP", NVDAUSDT: "NVDA-USDT-SWAP" };
         return mp[sym] || (sym.replace(/USDT$/, "") + "-USDT-SWAP");
       }
 
@@ -2650,7 +2651,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.8): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.9): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3011,7 +3012,7 @@
                 '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
                 '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
                 '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
-                '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : (c.sym === "BTCUSDT" ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : (c.sym === "BTCUSDT" ? 15 : 10))) + '"></div>' +
+                '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT") ? 15 : 10))) + '"></div>' +
                 '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
                 '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
