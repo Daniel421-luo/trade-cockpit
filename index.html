@@ -605,7 +605,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.10</span>
+        <span id="pill-ver" class="pill">v8.9.11</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -633,7 +633,7 @@
     (function () {
       "use strict";
       var DATA_REPO = "Daniel421-luo/trade-cockpit-data";
-      var isLocalMac = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+      var isLocalMac = location.hostname === "127.0.0.1" || location.hostname === "localhost" || (!!window.__INITIAL_STATE__ && location.protocol !== "file:");
       var isStaticPreview = location.protocol === "file:";
       var seed = window.__PUBLIC_SEED__ || {};
       var state = window.__INITIAL_STATE__ || null;
@@ -776,7 +776,7 @@
           var b = ws.binance[k], o = ws.okx[k], cp = cloudPerpPx[k];
           if (b && now - b.t < 45000) perps[k] = { px: b.px, src: "币安直连", t: b.t };
           else if (o && now - o.t < 45000) perps[k] = { px: o.px, src: "OKX直连", t: o.t };
-          else if (live.perps && live.perps[k] && live.perps[k].px > 0) perps[k] = { px: live.perps[k].px, src: isLocalMac ? "Mac中转" : "OKX", t: live.ts || now };
+          else if (live.perps && live.perps[k] && live.perps[k].px > 0) perps[k] = { px: live.perps[k].px, src: isLocalMac ? "主机直连" : "OKX", t: live.ts || now };
           else if (cp && cp.px > 0 && cp.t >= baseTsMs) perps[k] = { px: cp.px, src: "云端雷达", t: cp.t };
           else if (base.perps && base.perps[k] && base.perps[k].px > 0) perps[k] = { px: base.perps[k].px, src: "快照", t: baseTsMs || null, stale: true };
           else if (cp && cp.px > 0) perps[k] = { px: cp.px, src: "云端雷达", t: cp.t };
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.10", "pill");
+        setText("pill-ver", "v8.9.11", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2651,7 +2651,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.10): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.11): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
