@@ -605,11 +605,11 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.9</span>
+        <span id="pill-ver" class="pill">v8.9.10</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="perp500">币安 500U</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="perp500">永续合约</button>
         </nav>
       </div>
       <div class="row">
@@ -871,7 +871,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.9", "pill");
+        setText("pill-ver", "v8.9.10", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2651,7 +2651,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.9): perp500").then(function (ud) {
+        }, "sync(mobile v8.9.10): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2679,7 +2679,7 @@
         var led = p5.ledger || {};
         var rev = (p5.daily_digest && p5.daily_digest.today && p5.daily_digest.today.review) || {};
         var txt = [
-          "# 币安 500U 日内沙盒实战审计包",
+          "# 永续合约实战审计包",
           "时间：" + bjIso(bjNow()).replace("T", " "),
           "当前权益：" + fmt(led.equity_u, 2) + " U（基准 " + fmt(led.initial_capital_u || 500, 0) + " U | 累计费 " + fmt(led.cum_fee_u || 0, 2) + " U）",
           "",
@@ -2738,7 +2738,7 @@
         h.push('<section class="panel hero ' + (led.halted || isStale ? "state-stop" : "state-go") + '">' +
           '<div class="row-between">' +
           '<div style="flex: 1 1 300px; min-width: 0;">' +
-          '<div class="hero-title">币安 500U 趋势雷达 & 实盘复盘本</div>' +
+          '<div class="hero-title">永续合约 · 趋势雷达 & 实盘复盘本</div>' +
           '<div class="hero-sub">海外云端交易时段每 5 分钟自动更新（手机免代理、电脑关机也能看） · 过期行情自动熔断屏蔽买卖单</div>' +
           '</div>' +
           '<div class="row">' +
@@ -3063,7 +3063,7 @@
               '<span class="row"><span class="pill ' + (t.net_pnl_u >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(t.net_pnl_u, 2) + ' U' + (t.r_mult != null ? ('（' + fmtS(t.r_mult, 2) + 'R）') : '') + '</span>' +
               '<button type="button" class="btn" data-p5-del-closed="' + esc(t.id) + '">删</button></span></div>';
           }).join("") : '<div><span class="muted">尚无平仓流水</span></div>') +
-          '</div><div class="row" style="margin-top: 10px;"><button type="button" class="btn" id="p5-reset-btn">重置 500U 账本起点</button></div></details>');
+          '</div><div class="row" style="margin-top: 10px;"><button type="button" class="btn" id="p5-reset-btn">重置永续合约账本起点</button></div></details>');
 
         $("tab-perp500").innerHTML = h.join("");
         bindPerp500();
@@ -3243,7 +3243,7 @@
         var rstBtn = $("p5-reset-btn");
         if (rstBtn) {
           rstBtn.addEventListener("click", function () {
-            if (window.confirm("确认把 500U 币安沙盒账本重置回 500.00 U？不影响美股主账户。")) {
+            if (window.confirm("确认把永续合约账本重置回起点？不影响美股主账户。")) {
               mutatePerp500({ action: "reset_sandbox" });
             }
           });
