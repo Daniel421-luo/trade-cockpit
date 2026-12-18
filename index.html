@@ -503,6 +503,27 @@
       font-size: 12px;
       color: var(--ink-muted);
     }
+    .sl-ruler {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px dashed var(--border-strong);
+      background-color: var(--bg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      font-size: 13px;
+    }
+    .sl-ruler-k {
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .sl-ruler-v {
+      color: var(--ink-secondary);
+      overflow-wrap: break-word;
+    }
     @media (max-width: 900px) {
       .lvl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -605,7 +626,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v8.9.12</span>
+        <span id="pill-ver" class="pill">v9.0.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -871,7 +892,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v8.9.12", "pill");
+        setText("pill-ver", "v9.0.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1526,6 +1547,7 @@
         var c = (cards || []).filter(function (x) { return x.sym === sym; })[0];
         var tier = c ? c.tier : "custom";
         var tft = (c && c.tf_trends) || {};
+        var h4b = tft.h4 ? tft.h4.bias : null;
         var h1b = (tft.h1 && tft.h1.bias) || (c && c.trend_view && c.trend_view.bias) || null;
         var m15b = tft.m15 ? tft.m15.bias : null;
         var m5b = tft.m5 ? tft.m5.bias : null;
@@ -1538,7 +1560,15 @@
         if (tier === "red") fl.push("红灯标的开仓");
         else if (tier === "custom") fl.push("池外自选合约");
         if (dayCntBefore >= 3) fl.push("当日超3笔");
-        if (h1b === opp) {
+        if (h4b) {
+          if (h4b === opp) {
+            if (h1b === want && m15b === want) fl.push("逆4h·顺1h/15m反弹");
+            else if (h1b === opp && m15b === opp) fl.push("三周期全逆势");
+            else fl.push("逆4h大趋势");
+          } else if (h4b === want && h1b === opp && m15b === opp) {
+            fl.push("顺4h·逆短线接刀");
+          }
+        } else if (h1b === opp) {
           if (m15b === want && m5b === want) fl.push("逆1h·顺15m/5m短线");
           else if (m15b === opp && m5b === opp) fl.push("三周期全逆势");
           else fl.push("逆1h大趋势");
@@ -1745,18 +1775,20 @@
         ctx.fillStyle = cInk;
         ctx.fillText(Number(curPx).toFixed(dec), padL + plotW + 8, badgeY);
 
-        // Top-left 4h header and bottom-left low/EMA20 legend (no overlap with curve)
-        var hi4 = card.chart.hi4h || Math.max.apply(null, closes);
-        var lo4 = card.chart.lo4h || Math.min.apply(null, closes);
+        // Top-left timeframe header and bottom-left EMA20 legend (no overlap with curve)
+        var hi4 = card.chart.hi12h || card.chart.hi4h || Math.max.apply(null, closes);
+        var lo4 = card.chart.lo12h || card.chart.lo4h || Math.min.apply(null, closes);
+        var tfLbl = card.chart.tf_label || "12h";
+        var emaLbl = card.chart.ema_label || "15m EMA20";
         ctx.textBaseline = "top";
         ctx.fillStyle = cMuted;
-        ctx.fillText("4h " + Number(lo4).toFixed(dec) + "~" + Number(hi4).toFixed(dec), padL, 2);
+        ctx.fillText(tfLbl + " " + Number(lo4).toFixed(dec) + "~" + Number(hi4).toFixed(dec), padL, 2);
         ctx.fillStyle = lineCol;
         var chgTxt = (chg4h >= 0 ? "+" : "") + chg4h.toFixed(2) + "%";
         var tw = ctx.measureText(chgTxt).width;
         ctx.fillText(chgTxt, padL + plotW - tw, 2);
         ctx.fillStyle = cGold;
-        ctx.fillText("-- 5m EMA20", padL, h - 12);
+        ctx.fillText("-- " + emaLbl, padL, h - 12);
 
         ctx.restore();
       }
@@ -1779,7 +1811,7 @@
             setText("p5-px-" + c.sym, "$" + fmt(lpx, dec));
             var kl = (c.trend_view && c.trend_view.key_levels) || {};
             var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
-            var vw = Number(kl.vwap || 0), e20_15 = Number(kl.ema20_15m || 0);
+            var vw = Number(kl.vwap || 0), e20_ref = Number(kl.ema20_1h || kl.ema20_15m || 0);
             if (sup > 0 && res > sup) {
               var rp = Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100));
               setText("p5-rpos-" + c.sym, "区间 " + fmt(rp, 0) + "%");
@@ -1792,9 +1824,10 @@
               if (gt) gt.style.left = rp.toFixed(1) + "%";
             }
             if (vw > 0) setText("p5-lvw-" + c.sym, fmtS((lpx / vw - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= vw ? "up" : "down"));
-            if (e20_15 > 0) setText("p5-le20-" + c.sym, fmtS((lpx / e20_15 - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= e20_15 ? "up" : "down"));
+            if (e20_ref > 0) setText("p5-le20-" + c.sym, fmtS((lpx / e20_ref - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= e20_ref ? "up" : "down"));
             if (c.entry_guide) {
-              var egEval = p5EvalEntryStatus(c.entry_guide, lpx);
+              var m15Dir = (c.tf_trends && c.tf_trends.m15) ? Number(c.tf_trends.m15.dir || 0) : Number(c.entry_guide.m15_dir || 0);
+              var egEval = p5EvalEntryStatus(c.entry_guide, lpx, m15Dir);
               if (egEval) {
                 setText("p5-egs-" + c.sym, egEval.sText, egEval.sCls);
                 setText("p5-egl-" + c.sym, egEval.lText, egEval.lCls);
@@ -1909,118 +1942,146 @@
         return lo;
       }
 
-      function p5RecomputeCardFromTfs(card, bars, b15, b1h, livePx) {
-        if (!bars || bars.length < 60 || !b15 || b15.length < 55 || !b1h || b1h.length < 55 || !(livePx > 0)) return false;
+      function p5ComputeSlGuide(tick, px, atr1h, maxLev) {
+        if (!(px > 0) || !(atr1h > 0)) return null;
+        var atr1hPct = Math.round(atr1h / px * 10000) / 100;
+        var minSlPct = Math.max(0.25, Math.round(0.80 * atr1hPct * 100) / 100);
+        var mLev = Number(maxLev || 10);
+        var safeLev = Math.min(mLev, Math.max(1, Math.floor(20.0 / minSlPct)));
+        var estLossU = Math.round(100.0 * safeLev * minSlPct / 100.0 * 10) / 10;
+        return {
+          atr1h_pct: atr1hPct, min_sl_pct: minSlPct, base_margin_u: 100, risk_budget_u: 20,
+          safe_lev: safeLev, max_lev: mLev, est_loss_u: estLossU,
+          sl_long: p5RoundTick(px * (1 - minSlPct / 100), tick),
+          sl_short: p5RoundTick(px * (1 + minSlPct / 100), tick)
+        };
+      }
+
+      function p5RecomputeCardFromTfs(card, b15, b1h, b4h, livePx) {
+        if (!b15 || b15.length < 60 || !b1h || b1h.length < 55 || !b4h || b4h.length < 22 || !(livePx > 0)) return false;
         var nowMs = Date.now();
-        var ind5 = p5CalcInd(bars);
-        var ind15 = p5CalcInd(b15), ind1h = p5CalcInd(b1h);
-        var c15 = b15.map(function (x) { return x.close_ts; });
+        var ind15 = p5CalcInd(b15), ind1h = p5CalcInd(b1h), ind4h = p5CalcInd(b4h);
         var c1h = b1h.map(function (x) { return x.close_ts; });
-        var n = bars.length, i = n - 1, bLast = bars[i];
-        var i15 = p5BisectRight(c15, bLast.close_ts) - 1;
-        var i1h = p5BisectRight(c1h, bLast.close_ts) - 1;
-        if (i15 < 52 || i1h < 52) return false;
+        var c4h = b4h.map(function (x) { return x.close_ts; });
+        var n15 = b15.length, i15 = n15 - 1, bLast = b15[i15];
+        var i1h = Math.min(b1h.length - 1, Math.max(0, p5BisectRight(c1h, bLast.close_ts) - 1));
+        var i4h = Math.min(b4h.length - 1, Math.max(0, p5BisectRight(c4h, bLast.close_ts) - 1));
+        if (i15 < 52 || i1h < 52 || i4h < 20) return false;
 
         var sess = card.session || "evening";
         var curSid = null, cumPv = 0, cumV = 0, sessOpen = null, vwapCur = bLast.c;
-        for (var vi = 0; vi < n; vi++) {
-          var bv = bars[vi];
+        for (var vi = 0; vi < n15; vi++) {
+          var bv = b15[vi];
           var sid = sess === "korea" ? Math.floor(bv.ts / 86400000) : Math.floor((bv.ts - 8 * 3600000) / 86400000);
           if (sid !== curSid) { curSid = sid; cumPv = 0; cumV = 0; sessOpen = bv.o; }
           if (bv.v > 0) { cumPv += ((bv.h + bv.l + bv.c) / 3) * bv.v; cumV += bv.v; }
           vwapCur = cumV > 0 ? (cumPv / cumV) : bv.c;
         }
         var tick = card.sym === "BTCUSDT" ? 0.1 : 0.01;
-        var c1hV = b1h[i1h].c, e20_1h = ind1h.ema20[i1h], e50_1h = ind1h.ema50[i1h], e20_1h_p3 = ind1h.ema20[i1h - 3], atr1h = ind1h.atr14[i1h];
-        var sl1h = e20_1h - e20_1h_p3, str1h = atr1h > 0 ? Math.abs(e20_1h - e50_1h) / atr1h : 0;
-        var h1Obj = (c1hV > e20_1h && e20_1h > e50_1h && sl1h > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: "1h多头排列", arrow: "▲" }
-          : (c1hV > e20_1h && sl1h > 0) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "1h偏多上行", arrow: "▲" }
-          : (c1hV < e20_1h && e20_1h < e50_1h && sl1h < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: "1h空头排列", arrow: "▼" }
-          : (c1hV < e20_1h && sl1h < 0) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "1h偏空下行", arrow: "▼" }
-          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "1h震荡整理", arrow: "◆" };
-        h1Obj.strength_atr = Math.round(str1h * 100) / 100;
+        var cNow = bLast.c;
 
-        var cNow = bLast.c, e9_15 = ind15.ema9[i15], e20_15 = ind15.ema20[i15], e50_15 = ind15.ema50[i15], sl15 = e20_15 - ind15.ema20[i15 - 3], atr15 = ind15.atr14[i15];
-        var m15Obj = (cNow > e20_15 && e20_15 > e50_15 && sl15 > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: "15m多头排列", arrow: "▲" }
-          : (cNow > e20_15 && (sl15 > 0 || (e9_15 && e9_15 > e20_15))) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "15m偏多反弹", arrow: "▲" }
-          : (cNow < e20_15 && e20_15 < e50_15 && sl15 < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: "15m空头排列", arrow: "▼" }
-          : (cNow < e20_15 && (sl15 < 0 || (e9_15 && e9_15 < e20_15))) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "15m偏空回落", arrow: "▼" }
-          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "15m均线纠缠", arrow: "◆" };
+        var c4hV = b4h[i4h].c, e20_4h = ind4h.ema20[i4h], e50_4h = ind4h.ema50[i4h] || e20_4h;
+        var e20_4h_p3 = ind4h.ema20[Math.max(0, i4h - 3)] || e20_4h;
+        var atr4h = ind4h.atr14[i4h] || Math.max(tick, Math.abs(b4h[i4h].h - b4h[i4h].l));
+        var sl4h = (e20_4h && e20_4h_p3) ? (e20_4h - e20_4h_p3) : 0;
+        var str4h = (e20_4h && e50_4h && atr4h > 0) ? Math.abs(e20_4h - e50_4h) / atr4h : 0;
+        var h4Obj = (e20_4h && c4hV > e20_4h && e20_4h > e50_4h && sl4h > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: "4h多头排列", arrow: "▲" }
+          : (e20_4h && c4hV > e20_4h && sl4h > 0) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "4h偏多上行", arrow: "▲" }
+          : (e20_4h && c4hV < e20_4h && e20_4h < e50_4h && sl4h < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: "4h空头排列", arrow: "▼" }
+          : (e20_4h && c4hV < e20_4h && sl4h < 0) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "4h偏空下行", arrow: "▼" }
+          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "4h震荡整理", arrow: "◆" };
+        h4Obj.strength_atr = Math.round(str4h * 100) / 100;
+
+        var e9_1h = ind1h.ema9[i1h], e20_1h = ind1h.ema20[i1h], e50_1h = ind1h.ema50[i1h], e20_1h_p3 = ind1h.ema20[Math.max(0, i1h - 3)], atr1h = ind1h.atr14[i1h];
+        var sl1h = e20_1h - e20_1h_p3, str1h = atr1h > 0 ? Math.abs(e20_1h - e50_1h) / atr1h : 0;
+        var h1Obj = (cNow > e20_1h && e20_1h > e50_1h && sl1h > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: "1h多头排列", arrow: "▲" }
+          : (cNow > e20_1h && (sl1h > 0 || (e9_1h && e9_1h > e20_1h))) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "1h偏多上行", arrow: "▲" }
+          : (cNow < e20_1h && e20_1h < e50_1h && sl1h < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: "1h空头排列", arrow: "▼" }
+          : (cNow < e20_1h && (sl1h < 0 || (e9_1h && e9_1h < e20_1h))) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "1h偏空下行", arrow: "▼" }
+          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "1h均线纠缠", arrow: "◆" };
+        h1Obj.strength_atr = Math.round(str1h * 100) / 100;
+        h1Obj.dev_ema20_pct = e20_1h > 0 ? Math.round((cNow / e20_1h - 1) * 10000) / 100 : 0;
+
+        var e9_15 = ind15.ema9[i15], e20_15 = ind15.ema20[i15], e50_15 = ind15.ema50[i15], sl15 = e9_15 - ind15.ema9[Math.max(0, i15 - 3)];
+        var vma15 = ind15.vol_ma20[i15], volRatio = (vma15 && vma15 > 0) ? (bLast.v / vma15) : 1;
+        var m15Obj = (cNow > e9_15 && e9_15 > e20_15 && sl15 > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: volRatio >= 1.2 ? "15m放量上攻" : "15m多头企稳", arrow: "▲" }
+          : (cNow > e9_15 && sl15 > 0) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "15m站上短均线", arrow: "▲" }
+          : (cNow < e9_15 && e9_15 < e20_15 && sl15 < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: volRatio >= 1.2 ? "15m放量下杀" : "15m空头下压", arrow: "▼" }
+          : (cNow < e9_15 && sl15 < 0) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "15m跌破短均线", arrow: "▼" }
+          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "15m横向止稳", arrow: "◆" };
+        m15Obj.vwap_side = cNow >= vwapCur ? "VWAP上" : "VWAP下";
+        m15Obj.vol_ratio = Math.round(volRatio * 100) / 100;
         m15Obj.dev_ema20_pct = e20_15 > 0 ? Math.round((cNow / e20_15 - 1) * 10000) / 100 : 0;
 
-        var e9_5 = ind5.ema9[i], e20_5 = ind5.ema20[i], sl5 = e9_5 - ind5.ema9[i - 3];
-        var vma5 = ind5.vol_ma20[i], volRatio = (vma5 && vma5 > 0) ? (bLast.v / vma5) : 1;
-        var m5Obj = (cNow > e9_5 && e9_5 > e20_5 && sl5 > 0) ? { dir: 1, bias: "BULL", short_label: "多头", label: "5m多头推升", arrow: "▲" }
-          : (cNow > e9_5 && sl5 > 0) ? { dir: 1, bias: "BULL", short_label: "偏多", label: "5m站上短均线", arrow: "▲" }
-          : (cNow < e9_5 && e9_5 < e20_5 && sl5 < 0) ? { dir: -1, bias: "BEAR", short_label: "空头", label: "5m空头下压", arrow: "▼" }
-          : (cNow < e9_5 && sl5 < 0) ? { dir: -1, bias: "BEAR", short_label: "偏空", label: "5m跌破短均线", arrow: "▼" }
-          : { dir: 0, bias: "RANGE", short_label: "震荡", label: "5m横向震荡", arrow: "◆" };
-        m5Obj.vwap_side = cNow >= vwapCur ? "VWAP上" : "VWAP下";
-        m5Obj.vol_ratio = Math.round(volRatio * 100) / 100;
+        var d4 = h4Obj.dir, d1 = h1Obj.dir, d15 = m15Obj.dir;
+        var al = (d4 === 1 && d1 === 1 && d15 === 1) ? { code: "ALL_BULL", score: "3/3 多", label: "波段三周期共振多 · 顺势主攻", tone: "up" }
+          : (d4 === -1 && d1 === -1 && d15 === -1) ? { code: "ALL_BEAR", score: "3/3 空", label: "波段三周期共振空 · 顺势高空", tone: "down" }
+          : (d4 === 1 && d1 === 1 && d15 <= 0) ? { code: "BULL_PULLBACK", score: "2/3 多", label: "4h+1h多 · 15m回踩等企稳低多", tone: "up" }
+          : (d4 === -1 && d1 === -1 && d15 >= 0) ? { code: "BEAR_BOUNCE", score: "2/3 空", label: "4h+1h空 · 15m反抽等滞涨高空", tone: "down" }
+          : (d4 === -1 && d1 === 1 && d15 === 1) ? { code: "COUNTER_LONG", score: "逆4h·波段多", label: "4h空 · 1h+15m转多（反弹结构·防压制）", tone: "gold" }
+          : (d4 === 1 && d1 === -1 && d15 === -1) ? { code: "COUNTER_SHORT", score: "逆4h·波段空", label: "4h多 · 1h+15m转空（波段回调·慎追空）", tone: "gold" }
+          : (d4 === 0 && d1 === 1 && d15 === 1) ? { code: "SHORT_BULL", score: "短2多", label: "4h震荡 · 1h+15m偏多（看1h上方阻力）", tone: "up" }
+          : (d4 === 0 && d1 === -1 && d15 === -1) ? { code: "SHORT_BEAR", score: "短2空", label: "4h震荡 · 1h+15m偏空（看1h下方支撑）", tone: "down" }
+          : { code: "MIXED", score: "分歧", label: "三周期方向分歧 · 等15m企稳明朗", tone: "muted" };
 
-        var d1 = h1Obj.dir, d15 = m15Obj.dir, d5 = m5Obj.dir;
-        var al = (d1 === 1 && d15 === 1 && d5 === 1) ? { code: "ALL_BULL", score: "3/3 多", label: "三周期共振多 · 顺势主攻", tone: "up" }
-          : (d1 === -1 && d15 === -1 && d5 === -1) ? { code: "ALL_BEAR", score: "3/3 空", label: "三周期共振空 · 顺势高空", tone: "down" }
-          : (d1 === 1 && d15 === 1 && d5 <= 0) ? { code: "BULL_PULLBACK", score: "2/3 多", label: "1h+15m多 · 5m回踩等企稳低多", tone: "up" }
-          : (d1 === -1 && d15 === -1 && d5 >= 0) ? { code: "BEAR_BOUNCE", score: "2/3 空", label: "1h+15m空 · 5m反抽等受阻高空", tone: "down" }
-          : (d1 === -1 && d15 === 1 && d5 === 1) ? { code: "COUNTER_LONG", score: "逆1h·短多", label: "1h空 · 15m+5m转多（短线反抽·轻仓快进）", tone: "gold" }
-          : (d1 === 1 && d15 === -1 && d5 === -1) ? { code: "COUNTER_SHORT", score: "逆1h·短空", label: "1h多 · 15m+5m转空（短线回调·慎追空）", tone: "gold" }
-          : (d1 === 0 && d15 === 1 && d5 === 1) ? { code: "SHORT_BULL", score: "短2多", label: "1h震荡 · 15m+5m偏多（短多看上方阻力）", tone: "up" }
-          : (d1 === 0 && d15 === -1 && d5 === -1) ? { code: "SHORT_BEAR", score: "短2空", label: "1h震荡 · 15m+5m偏空（短空看下方支撑）", tone: "down" }
-          : { code: "MIXED", score: "分歧", label: "三周期方向分歧 · 等结构明朗", tone: "muted" };
-
-        var swHi15 = ind15.sw_hi6[i15], swLo15 = ind15.sw_lo6[i15];
-        var supR = h1Obj.bias === "BULL" ? Math.min(swLo15, e20_15, e50_15) : Math.min(swLo15, cNow - 1.2 * atr15);
-        var resR = h1Obj.bias === "BEAR" ? Math.max(swHi15, e20_15, e50_15) : Math.max(swHi15, cNow + 1.2 * atr15);
-        if (supR >= cNow) supR = cNow - 1.2 * atr15;
-        if (resR <= cNow) resR = cNow + 1.2 * atr15;
+        var swHi1h = ind1h.sw_hi6[i1h], swLo1h = ind1h.sw_lo6[i1h];
+        var supR = h4Obj.bias === "BULL" ? Math.min(swLo1h, e20_1h, e50_1h) : Math.min(swLo1h, cNow - 1.0 * atr1h);
+        var resR = h4Obj.bias === "BEAR" ? Math.max(swHi1h, e20_1h, e50_1h) : Math.max(swHi1h, cNow + 1.0 * atr1h);
+        if (supR >= cNow) supR = cNow - 1.0 * atr1h;
+        if (resR <= cNow) resR = cNow + 1.0 * atr1h;
         var kl = {
           support: p5RoundTick(supR, tick), resistance: p5RoundTick(resR, tick),
           ema20_15m: p5RoundTick(e20_15, tick), ema50_15m: p5RoundTick(e50_15, tick),
           ema20_1h: p5RoundTick(e20_1h, tick), ema50_1h: p5RoundTick(e50_1h, tick),
+          ema20_4h: e20_4h ? p5RoundTick(e20_4h, tick) : null, ema50_4h: e50_4h ? p5RoundTick(e50_4h, tick) : null,
           vwap: p5RoundTick(vwapCur, tick)
         };
-        var tailStart = Math.max(0, n - 48);
-        var closes = [], ema20Arr = [], hi4 = -Infinity, lo4 = Infinity;
-        for (var ti = tailStart; ti < n; ti++) {
-          closes.push(p5RoundTick(bars[ti].c, tick));
-          ema20Arr.push(ind5.ema20[ti] ? p5RoundTick(ind5.ema20[ti], tick) : null);
-          if (bars[ti].h > hi4) hi4 = bars[ti].h;
-          if (bars[ti].l < lo4) lo4 = bars[ti].l;
+        var tailStart = Math.max(0, n15 - 48);
+        var closes = [], ema20Arr = [], hi12 = -Infinity, lo12 = Infinity;
+        for (var ti = tailStart; ti < n15; ti++) {
+          closes.push(p5RoundTick(b15[ti].c, tick));
+          ema20Arr.push(ind15.ema20[ti] ? p5RoundTick(ind15.ema20[ti], tick) : null);
+          if (b15[ti].h > hi12) hi12 = b15[ti].h;
+          if (b15[ti].l < lo12) lo12 = b15[ti].l;
         }
         card.live_px = livePx;
         card.chg_session_pct = (sessOpen > 0) ? Math.round((livePx / sessOpen - 1) * 10000) / 100 : card.chg_session_pct;
-        card.tf_trends = { h1: h1Obj, m15: m15Obj, m5: m5Obj, alignment: al };
+        card.tf_trends = { mode: "4H_1H_15M", h4: h4Obj, h1: h1Obj, m15: m15Obj, alignment: al };
         card.trend_view = card.trend_view || {};
-        card.trend_view.bias = h1Obj.bias;
+        card.trend_view.bias = h4Obj.bias;
         card.trend_view.bias_label = al.label;
         card.trend_view.key_levels = kl;
         card.chart = {
-          bars: bars.slice(tailStart).map(function (b) { return [b.ts, b.o, b.h, b.l, b.c, Math.round(b.v * 100) / 100]; }),
+          bars: b15.slice(tailStart).map(function (b) { return [b.ts, b.o, b.h, b.l, b.c, Math.round(b.v * 100) / 100]; }),
           closes: closes, ema20: ema20Arr, levels: kl,
-          hi4h: p5RoundTick(hi4, tick), lo4h: p5RoundTick(lo4, tick),
+          tf_label: "12h", ema_label: "15m EMA20",
+          hi4h: p5RoundTick(hi12, tick), lo4h: p5RoundTick(lo12, tick),
+          hi12h: p5RoundTick(hi12, tick), lo12h: p5RoundTick(lo12, tick),
           chg4h_pct: closes[0] > 0 ? Math.round((livePx / closes[0] - 1) * 10000) / 100 : 0
         };
-        var w1hStart = Math.max(0, n - 12), hi1h = livePx, lo1h = livePx;
-        for (var wi = w1hStart; wi < n; wi++) {
-          if (bars[wi].h > hi1h) hi1h = bars[wi].h;
-          if (bars[wi].l < lo1h) lo1h = bars[wi].l;
+        var w4hStart = Math.max(0, n15 - 16), hi4w = livePx, lo4w = livePx;
+        for (var wi = w4hStart; wi < n15; wi++) {
+          if (b15[wi].h > hi4w) hi4w = b15[wi].h;
+          if (b15[wi].l < lo4w) lo4w = b15[wi].l;
         }
-        card.entry_guide = p5ComputeEntryGuide(card.sym, tick, livePx, atr15, e20_15, vwapCur, hi1h, lo1h, h1Obj.dir);
+        card.entry_guide = p5ComputeEntryGuide(card.sym, tick, livePx, atr1h, e20_1h, vwapCur, hi4w, lo4w, h4Obj.dir, m15Obj.dir);
+        card.sl_guide = p5ComputeSlGuide(tick, livePx, atr1h, card.max_leverage || (card.sym === "XAUUSDT" ? 35 : ((card.sym === "BTCUSDT" || card.sym === "TSLAUSDT" || card.sym === "NVDAUSDT") ? 15 : 10)));
         card.metrics = {
           range_pos_pct: Math.round(Math.max(0, Math.min(100, (livePx - kl.support) / Math.max(1e-6, kl.resistance - kl.support) * 100)) * 10) / 10,
           dist_sup_pct: kl.support > 0 ? Math.round((livePx / kl.support - 1) * 10000) / 100 : 0,
           dist_res_pct: livePx > 0 ? Math.round((kl.resistance / livePx - 1) * 10000) / 100 : 0,
+          dist_ema20_1h_pct: e20_1h > 0 ? Math.round((livePx / e20_1h - 1) * 10000) / 100 : 0,
           dist_ema20_15m_pct: e20_15 > 0 ? Math.round((livePx / e20_15 - 1) * 10000) / 100 : 0,
           dist_vwap_pct: vwapCur > 0 ? Math.round((livePx / vwapCur - 1) * 10000) / 100 : 0,
+          h4_strength_atr: h4Obj.strength_atr,
           h1_strength_atr: h1Obj.strength_atr,
-          vol_ratio: m5Obj.vol_ratio
+          vol_ratio: m15Obj.vol_ratio
         };
         if (card.signal_state === "TRIGGERED" && card.ticket) {
           var tk = card.ticket;
           var expired = tk.signal_close_ts && (nowMs - Number(tk.signal_close_ts) > 35 * 60 * 1000);
           var slHit = (tk.side === 1 && livePx <= tk.sl_price) || (tk.side === -1 && livePx >= tk.sl_price);
-          var flipped = (m15Obj.dir === -tk.side && m5Obj.dir === -tk.side);
+          var flipped = (h1Obj.dir === -tk.side && m15Obj.dir === -tk.side);
           if (expired || slHit || flipped) { card.signal_state = "SETUP_WATCH"; card.ticket = null; }
         }
         card.error = null;
@@ -2028,88 +2089,111 @@
       }
 
       var P5_ENTRY_CALIB = {
-        SKHYNIXUSDT: [0.85, 1.45, 1.85, "EMA20/VWAP近端", 0.80, 1.25, 1.75, "EMA20/KRX上沿+5m企稳"],
-        SNDKUSDT:    [0.85, 1.55, 2.00, "时段VWAP/EMA20", 1.00, 1.55, 2.10, "15m EMA20下沿+5m反包"],
-        NVDAUSDT:    [1.25, 1.95, 2.25, "15m EMA20/VWAP高抛", 0.90, 1.45, 2.05, "15m EMA20精准区+5m企稳"],
-        TSLAUSDT:    [0.95, 1.60, 1.90, "VWAP/EMA20压制", 0.95, 1.65, 2.25, "VWAP放量收复+5m阳线"],
-        ANTUSDT:     [1.00, 1.65, 2.10, "EMA20/VWAP近端", 1.15, 1.75, 2.25, "15m EMA20~VWAP+5m企稳"],
-        BTCUSDT:     [1.10, 1.80, 2.35, "15m EMA20/VWAP", 1.00, 1.65, 2.20, "0.8×ATR~VWAP+5m企稳"],
-        XAUUSDT:     [1.05, 1.65, 2.20, "15m EMA20精准区", 0.85, 1.45, 2.00, "EMA20/VWAP+5m企稳"]
+        SKHYNIXUSDT: [0.50, 1.15, 1.50, "1h EMA20/VWAP+15m滞涨", 0.50, 1.15, 1.50, "1h EMA20/KRX上沿+15m企稳"],
+        SNDKUSDT:    [0.50, 1.20, 1.55, "1h EMA20/VWAP+15m滞涨", 0.55, 1.25, 1.60, "1h EMA20下沿+15m止跌"],
+        NVDAUSDT:    [0.60, 1.25, 1.60, "1h EMA20/VWAP+15m滞涨", 0.50, 1.20, 1.55, "1h EMA20精准区+15m企稳"],
+        TSLAUSDT:    [0.55, 1.20, 1.55, "1h VWAP/EMA20+15m滞涨", 0.55, 1.25, 1.60, "VWAP收复+15m阳线企稳"],
+        ANTUSDT:     [0.55, 1.20, 1.55, "1h EMA20/VWAP+15m滞涨", 0.55, 1.25, 1.60, "1h EMA20~VWAP+15m企稳"],
+        BTCUSDT:     [0.60, 1.30, 1.65, "1h EMA20/VWAP+15m滞涨", 0.55, 1.25, 1.60, "1h EMA20/VWAP+15m企稳"],
+        XAUUSDT:     [0.55, 1.20, 1.55, "1h EMA20精准区+15m滞涨", 0.50, 1.15, 1.50, "1h EMA20/VWAP+15m企稳"]
       };
-      function p5ComputeEntryGuide(sym, tick, px, atr15, e20_15, vwap, hi1h, lo1h, h1Dir) {
-        if (!(px > 0) || !(atr15 > 0) || !(hi1h > 0) || !(lo1h > 0)) return null;
-        hi1h = Math.max(hi1h, px);
-        lo1h = Math.min(lo1h, px);
-        var cb = P5_ENTRY_CALIB[sym] || [0.90, 1.55, 2.00, "15m EMA20/VWAP", 0.90, 1.55, 2.00, "15m EMA20/VWAP+5m企稳"];
-        var sLo = lo1h + cb[0] * atr15, sHi = lo1h + cb[1] * atr15, sOv = lo1h + cb[2] * atr15;
-        var sCands = [e20_15, vwap].filter(function (a) { return a > 0 && a >= lo1h + 0.45 * atr15 && a <= sOv; });
+      function p5ComputeEntryGuide(sym, tick, px, atr1h, e20_1h, vwap, hi4h, lo4h, h4Dir, m15Dir) {
+        if (!(px > 0) || !(atr1h > 0) || !(hi4h > 0) || !(lo4h > 0)) return null;
+        hi4h = Math.max(hi4h, px);
+        lo4h = Math.min(lo4h, px);
+        var cb = P5_ENTRY_CALIB[sym] || [0.55, 1.20, 1.55, "1h EMA20/VWAP+15m滞涨", 0.55, 1.20, 1.55, "1h EMA20/VWAP+15m企稳"];
+        var sLo = lo4h + cb[0] * atr1h, sHi = lo4h + cb[1] * atr1h, sOv = lo4h + cb[2] * atr1h;
+        var sCands = [e20_1h, vwap].filter(function (a) { return a > 0 && a >= lo4h + 0.25 * atr1h && a <= sOv; });
         if (sCands.length) {
           var nearS = Math.min.apply(null, sCands);
-          if (nearS >= lo1h + 0.55 * atr15) sLo = Math.min(sLo, nearS);
+          if (nearS >= lo4h + 0.30 * atr1h) sLo = Math.min(sLo, nearS);
           sHi = Math.min(sOv, Math.max(sHi, nearS));
         }
-        if (sHi < sLo + 0.25 * atr15) sHi = sLo + 0.25 * atr15;
+        if (sHi < sLo + 0.20 * atr1h) sHi = sLo + 0.20 * atr1h;
         var sLoR = p5RoundTick(sLo, tick), sHiR = p5RoundTick(sHi, tick), sOvR = p5RoundTick(sOv, tick);
         if (sHiR <= sLoR) sHiR = p5RoundTick(sLoR + tick, tick);
 
-        var lHi = hi1h - cb[4] * atr15, lLo = hi1h - cb[5] * atr15, lOv = hi1h - cb[6] * atr15;
-        var lCands = [e20_15, vwap].filter(function (a) { return a > 0 && a >= lOv && a <= hi1h - 0.45 * atr15; });
+        var lHi = hi4h - cb[4] * atr1h, lLo = hi4h - cb[5] * atr1h, lOv = hi4h - cb[6] * atr1h;
+        var lCands = [e20_1h, vwap].filter(function (a) { return a > 0 && a >= lOv && a <= hi4h - 0.25 * atr1h; });
         if (lCands.length) {
           var nearL = Math.max.apply(null, lCands);
-          if (nearL <= hi1h - 0.55 * atr15) lHi = Math.max(lHi, nearL);
+          if (nearL <= hi4h - 0.30 * atr1h) lHi = Math.max(lHi, nearL);
           lLo = Math.max(lOv, Math.min(lLo, nearL));
         }
-        if (lHi < lLo + 0.25 * atr15) lLo = Math.max(tick, lHi - 0.25 * atr15);
+        if (lHi < lLo + 0.20 * atr1h) lLo = Math.max(tick, lHi - 0.20 * atr1h);
         var lLoR = p5RoundTick(Math.max(tick, lLo), tick), lHiR = p5RoundTick(Math.max(tick, lHi), tick), lOvR = p5RoundTick(Math.max(tick, lOv), tick);
         if (lHiR <= lLoR) lLoR = p5RoundTick(Math.max(tick, lHiR - tick), tick);
 
         var eg = {
-          atr15_pct: Math.round(atr15 / px * 10000) / 100,
-          hi1h: p5RoundTick(hi1h, tick), lo1h: p5RoundTick(lo1h, tick),
-          primary: h1Dir === -1 ? "SHORT" : (h1Dir === 1 ? "LONG" : "BOTH"),
-          short: { lo: sLoR, hi: sHiR, over: sOvR, pct_lo: Math.round((sLoR / lo1h - 1) * 10000) / 100, pct_hi: Math.round((sHiR / lo1h - 1) * 10000) / 100, anchor: cb[3] },
-          long: { lo: lLoR, hi: lHiR, over: lOvR, pct_lo: Math.round((1 - lHiR / hi1h) * 10000) / 100, pct_hi: Math.round((1 - lLoR / hi1h) * 10000) / 100, anchor: cb[7] }
+          atr1h_pct: Math.round(atr1h / px * 10000) / 100,
+          hi4h: p5RoundTick(hi4h, tick), lo4h: p5RoundTick(lo4h, tick),
+          hi1h: p5RoundTick(hi4h, tick), lo1h: p5RoundTick(lo4h, tick),
+          h4_dir: Number(h4Dir || 0), m15_dir: Number(m15Dir || 0),
+          primary: h4Dir === -1 ? "SHORT" : (h4Dir === 1 ? "LONG" : "BOTH"),
+          short: { lo: sLoR, hi: sHiR, over: sOvR, pct_lo: Math.round((sLoR / lo4h - 1) * 10000) / 100, pct_hi: Math.round((sHiR / lo4h - 1) * 10000) / 100, anchor: cb[3] },
+          long: { lo: lLoR, hi: lHiR, over: lOvR, pct_lo: Math.round((1 - lHiR / hi4h) * 10000) / 100, pct_hi: Math.round((1 - lLoR / hi4h) * 10000) / 100, anchor: cb[7] }
         };
-        var ev = p5EvalEntryStatus(eg, px);
+        var ev = p5EvalEntryStatus(eg, px, m15Dir);
         if (ev) { eg.short.state = ev.sState; eg.short.status = ev.sText; eg.long.state = ev.lState; eg.long.status = ev.lText; }
         return eg;
       }
 
-      function p5EvalEntryStatus(eg, px) {
+      function p5EvalEntryStatus(eg, px, m15DirOverride) {
         if (!eg || !eg.short || !eg.long || !(px > 0)) return null;
         var s = eg.short, l = eg.long, pri = eg.primary || "BOTH";
-        var lo1h = Number(eg.lo1h || px), hi1h = Number(eg.hi1h || px);
+        var isSwing = ("h4_dir" in eg) || ("atr1h_pct" in eg);
+        var m15Dir = (m15DirOverride != null) ? Number(m15DirOverride) : Number(eg.m15_dir || 0);
+        var loRef = Number(eg.lo4h || eg.lo1h || px), hiRef = Number(eg.hi4h || eg.hi1h || px);
         var sState, sText, sCls, lState, lText, lCls;
         if (px < s.lo) {
           sState = "WAIT"; sText = "再弹 +" + fmt((s.lo / px - 1) * 100, 2) + "% 到区 · 勿追空"; sCls = "muted";
         } else if (px <= s.hi) {
-          sState = "READY"; sText = pri !== "LONG" ? "已进理想反抽区 · 看5m滞涨挂空" : "达反抽带 · 逆1h慎空"; sCls = pri !== "LONG" ? "down" : "warn-txt";
+          if (pri === "LONG") {
+            sState = "COUNTER"; sText = isSwing ? "达反抽带 · 逆4h慎空" : "达反抽带 · 逆1h慎空"; sCls = "warn-txt";
+          } else if (isSwing && m15Dir > 0) {
+            sState = "BLOCKED"; sText = "15m逼空中 · 禁左侧摸顶（等15m滞涨）"; sCls = "warn-txt";
+          } else {
+            sState = "READY"; sText = isSwing ? "已进理想反抽区 · 15m已滞涨可挂空" : "已进理想反抽区 · 看5m滞涨挂空"; sCls = "down";
+          }
         } else {
-          sState = "OVER"; sText = "已弹 +" + fmt(Math.max(0, (px / lo1h - 1) * 100), 2) + "% 过深 · 防反转慎空"; sCls = "warn-txt";
+          sState = "OVER"; sText = "已弹 +" + fmt(Math.max(0, (px / loRef - 1) * 100), 2) + "% 过深 · 防反转慎空"; sCls = "warn-txt";
         }
         if (px > l.hi) {
           lState = "WAIT"; lText = "再调 -" + fmt((1 - l.hi / px) * 100, 2) + "% 到区 · 勿追高"; lCls = "muted";
         } else if (px >= l.lo) {
-          lState = "READY"; lText = pri !== "SHORT" ? "已进理想回调区 · 等5m企稳阳线低多" : "到支撑带 · 逆1h禁左侧盲抄"; lCls = pri !== "SHORT" ? "up" : "warn-txt";
+          if (pri === "SHORT") {
+            lState = "COUNTER"; lText = isSwing ? "到支撑带 · 逆4h禁左侧盲抄" : "到支撑带 · 逆1h禁左侧盲抄"; lCls = "warn-txt";
+          } else if (isSwing && m15Dir < 0) {
+            lState = "BLOCKED"; lText = "15m下杀中 · 禁左侧接刀（等15m止跌）"; lCls = "warn-txt";
+          } else {
+            lState = "READY"; lText = isSwing ? "已进理想回调区 · 15m已企稳可低多" : "已进理想回调区 · 等5m企稳阳线低多"; lCls = "up";
+          }
         } else {
-          lState = "OVER"; lText = "已跌 -" + fmt(Math.max(0, (1 - px / hi1h) * 100), 2) + "% 过深 · 防接飞刀"; lCls = "warn-txt";
+          lState = "OVER"; lText = "已跌 -" + fmt(Math.max(0, (1 - px / hiRef) * 100), 2) + "% 过深 · 防接飞刀"; lCls = "warn-txt";
         }
         return { sState: sState, sText: sText, sCls: sCls, lState: lState, lText: lText, lCls: lCls };
       }
 
-      function p5RecomputeCardFromKlines(card, raw) {
-        if (!Array.isArray(raw) || raw.length < 150) return false;
+      function p5RecomputeCardFromKlines(card, raw15, raw4h) {
+        if (!Array.isArray(raw15) || raw15.length < 70) return false;
         var nowMs = Date.now();
-        var bars = [], livePx = null;
-        for (var k = 0; k < raw.length; k++) {
-          var r = raw[k];
+        var b15 = [], b4h = [], livePx = null;
+        for (var k = 0; k < raw15.length; k++) {
+          var r = raw15[k];
           var ts = Number(r[0]), o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5]);
           livePx = c;
-          if (ts + 300000 <= nowMs) {
-            bars.push({ ts: ts, close_ts: ts + 300000, o: o, h: h, l: l, c: c, v: v });
-          }
+          if (ts + 900000 <= nowMs) b15.push({ ts: ts, close_ts: ts + 900000, o: o, h: h, l: l, c: c, v: v });
         }
-        return p5RecomputeCardFromTfs(card, bars, p5AggTf(bars, 900000), p5AggTf(bars, 3600000), livePx);
+        if (Array.isArray(raw4h) && raw4h.length >= 25) {
+          for (var j = 0; j < raw4h.length; j++) {
+            var r4 = raw4h[j];
+            var ts4 = Number(r4[0]);
+            if (ts4 + 14400000 <= nowMs) b4h.push({ ts: ts4, close_ts: ts4 + 14400000, o: Number(r4[1]), h: Number(r4[2]), l: Number(r4[3]), c: Number(r4[4]), v: Number(r4[5]) });
+          }
+        } else {
+          b4h = p5AggTf(b15, 14400000);
+        }
+        return p5RecomputeCardFromTfs(card, b15, p5AggTf(b15, 3600000), b4h, livePx);
       }
 
       function p5OkxInstId(sym) {
@@ -2334,9 +2418,12 @@
               return false;
             }
             var fetchOne = function (c) {
-              return p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + encodeURIComponent(c.sym) + "&interval=5m&limit=700", 6000)
-                .then(function (raw) {
-                  var ok = p5RecomputeCardFromKlines(c, raw);
+              var sEnc = encodeURIComponent(c.sym);
+              return Promise.all([
+                p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + sEnc + "&interval=15m&limit=400", 6000),
+                p5FetchWithTimeout("https://fapi.binance.com/fapi/v1/klines?symbol=" + sEnc + "&interval=4h&limit=100", 6000)
+              ]).then(function (pair) {
+                  var ok = p5RecomputeCardFromKlines(c, pair[0], pair[1]);
                   if (ok) { usedSrc = usedSrc || "币安直连"; cloudPerpPx[c.sym.replace(/USDT$/, "")] = { px: c.live_px, t: Date.now() }; return true; }
                   throw new Error("样本不足");
                 })
@@ -2533,7 +2620,11 @@
               }
               p.entry_price = ep2; p.leverage = lev2; p.qty = qm2.q; p.margin_u = qm2.m;
               p.notional_u = qm2.n;
-              if ("sl_price" in payload) { p.sl_price = Number(payload.sl_price || 0) > 0 ? Number(payload.sl_price) : null; p.orig_sl_price = p.sl_price; }
+              if ("sl_price" in payload) {
+                var newSl2 = Number(payload.sl_price || 0) > 0 ? Number(payload.sl_price) : null;
+                p.sl_price = newSl2;
+                if (newSl2 && !(Number(p.orig_sl_price || 0) > 0)) p.orig_sl_price = newSl2;
+              }
               if ("tp_price" in payload) p.tp_price = Number(payload.tp_price || 0) > 0 ? Number(payload.tp_price) : null;
               if ("note" in payload) p.note = String(payload.note || "").slice(0, 200);
               p.flags = p5AuditFlags(p.sym, p.direction, qm2.m, lev2, p.sl_price, cardsSnap, 0);
@@ -2652,7 +2743,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v8.9.12): perp500").then(function (ud) {
+        }, "sync(mobile v9.0.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2698,7 +2789,7 @@
           "标签：" + (rev.mood_tag || "未写") + " | 总结：" + (rev.summary || "未写") + " | 明日改进：" + (rev.next_plan || "未写"),
           "",
           "## 请你审计",
-          "1. 结合每笔的 flags 纪律标签与盈亏结果，指出最大扣分项（如未设止损/重仓/逆1h趋势/超频）。",
+          "1. 结合每笔的 flags 纪律标签与盈亏结果，指出最大扣分项（如未设止损/重仓/逆4h趋势/超频）。",
           "2. 给出明天最关键的 1-2 条执行动作。"
         ].join("\n");
         var btn = $("p5-audit-btn");
@@ -2739,8 +2830,8 @@
         h.push('<section class="panel hero ' + (led.halted || isStale ? "state-stop" : "state-go") + '">' +
           '<div class="row-between">' +
           '<div style="flex: 1 1 300px; min-width: 0;">' +
-          '<div class="hero-title">永续合约 · 趋势雷达 & 实盘复盘本</div>' +
-          '<div class="hero-sub">海外云端交易时段每 5 分钟自动更新（手机免代理、电脑关机也能看） · 过期行情自动熔断屏蔽买卖单</div>' +
+          '<div class="hero-title">永续合约 · 波段雷达 & 实盘复盘本</div>' +
+          '<div class="hero-sub">4H/1H/15M 波段三档 + 防扫止损标尺 · 15m 企稳硬过滤防左侧接刀 · 过期行情自动熔断</div>' +
           '</div>' +
           '<div class="row">' +
           '<button type="button" class="btn btn-primary" id="p5-scan-btn">立即刷新趋势</button>' +
@@ -2822,9 +2913,11 @@
             var flags = p.flags || [];
             var pCard = cards.filter(function (cx) { return cx.sym === p.sym; })[0];
             var pTft = p.tf_trends || (pCard && pCard.tf_trends) || null;
-            var pTftBadge = (pTft && pTft.h1 && pTft.m15 && pTft.m5)
-              ? (' <span class="pill">1h' + esc(pTft.h1.arrow) + ' 15m' + esc(pTft.m15.arrow) + ' 5m' + esc(pTft.m5.arrow) + '</span>')
-              : "";
+            var pTftBadge = (pTft && pTft.h4 && pTft.h1 && pTft.m15)
+              ? (' <span class="pill">4h' + esc(pTft.h4.arrow) + ' 1h' + esc(pTft.h1.arrow) + ' 15m' + esc(pTft.m15.arrow) + '</span>')
+              : ((pTft && pTft.h1 && pTft.m15 && pTft.m5)
+                ? (' <span class="pill">1h' + esc(pTft.h1.arrow) + ' 15m' + esc(pTft.m15.arrow) + ' 5m' + esc(pTft.m5.arrow) + '</span>')
+                : "");
 
             var posGaugeHtml = "";
             if (p.sl_price && p.tp_price) {
@@ -2921,19 +3014,36 @@
             var biasPill = tv.bias === "BULL" ? "pill-up" : (tv.bias === "BEAR" ? "pill-down" : "pill-gold");
             var dotCls = grp.tier === "green" ? "" : (grp.tier === "yellow" ? " dot-yellow" : " dot-red");
             var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
-            var vw = Number(kl.vwap || 0), e20_15 = Number(kl.ema20_15m || 0);
+            var vw = Number(kl.vwap || 0), e20_1h = Number(kl.ema20_1h || kl.ema20_15m || 0);
             var rPos = (sup > 0 && res > sup && lpx > 0) ? Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100)) : Number(mt.range_pos_pct || 50);
             var dSup = (sup > 0 && lpx > 0) ? ((lpx / sup - 1) * 100) : Number(mt.dist_sup_pct || 0);
             var dRes = (res > 0 && lpx > 0) ? ((res / lpx - 1) * 100) : Number(mt.dist_res_pct || 0);
             var dVw = (vw > 0 && lpx > 0) ? ((lpx / vw - 1) * 100) : Number(mt.dist_vwap_pct || 0);
-            var dE20 = (e20_15 > 0 && lpx > 0) ? ((lpx / e20_15 - 1) * 100) : Number(mt.dist_ema20_15m_pct || 0);
+            var dE20 = (e20_1h > 0 && lpx > 0) ? ((lpx / e20_1h - 1) * 100) : Number(mt.dist_ema20_1h_pct || mt.dist_ema20_15m_pct || 0);
             var tft = c.tf_trends || {};
-            var h1t = tft.h1 || { dir: (tv.bias === "BULL" ? 1 : (tv.bias === "BEAR" ? -1 : 0)), arrow: (tv.bias === "BULL" ? "▲" : (tv.bias === "BEAR" ? "▼" : "◆")), short_label: (tv.bias === "BULL" ? "偏多" : (tv.bias === "BEAR" ? "偏空" : "震荡")), strength_atr: mt.h1_strength_atr || 0 };
-            var m15t = tft.m15 || { dir: ((mt.dist_ema20_15m_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "偏多" : "偏空"), dev_ema20_pct: mt.dist_ema20_15m_pct || 0 };
+            var isSwingTf = Boolean(tft.h4);
+            var h4t = tft.h4 || null;
+            var h1t = tft.h1 || { dir: (tv.bias === "BULL" ? 1 : (tv.bias === "BEAR" ? -1 : 0)), arrow: (tv.bias === "BULL" ? "▲" : (tv.bias === "BEAR" ? "▼" : "◆")), short_label: (tv.bias === "BULL" ? "偏多" : (tv.bias === "BEAR" ? "偏空" : "震荡")), strength_atr: mt.h1_strength_atr || 0, dev_ema20_pct: mt.dist_ema20_1h_pct || 0 };
+            var m15t = tft.m15 || { dir: ((mt.dist_ema20_15m_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "偏多" : "偏空"), dev_ema20_pct: mt.dist_ema20_15m_pct || 0, vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
             var m5t = tft.m5 || { dir: ((mt.dist_vwap_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_vwap_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_vwap_pct || 0) >= 0 ? "偏多" : "偏空"), vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
+            var slg = c.sl_guide || null;
             var al = tft.alignment || { score: biasArrow, label: tv.bias_label || "等待刷新", tone: (tv.bias === "BULL" ? "up" : (tv.bias === "BEAR" ? "down" : "muted")) };
             var alPillCls = al.tone === "up" ? "pill-up" : (al.tone === "down" ? "pill-down" : (al.tone === "gold" ? "pill-gold" : ""));
             var isOpening = p5OpenSym === c.sym;
+            var tfStripHtml = isSwingTf
+              ? ('<div class="tf-strip num">' +
+                  '<div class="tf-cell"><div class="tf-k">4H 大方向</div><div class="tf-v ' + p5TfToneCls(h4t.dir) + '">' + esc(h4t.arrow) + ' ' + clean(h4t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h4t.strength_atr || 0, 2) + ' A</div></div>' +
+                  '<div class="tf-cell"><div class="tf-k">1H 结构趋势</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(h1t.dev_ema20_pct != null ? h1t.dev_ema20_pct : dE20, 2) + '%</div></div>' +
+                  '<div class="tf-cell"><div class="tf-k">15M 企稳触发</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">' + clean(m15t.vwap_side || "--") + ' · ' + fmt(m15t.vol_ratio || 1, 2) + '×</div></div>' +
+                '</div>')
+              : ('<div class="tf-strip num">' +
+                  '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
+                  '<div class="tf-cell"><div class="tf-k">15M 结构趋势</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(m15t.dev_ema20_pct || 0, 2) + '%</div></div>' +
+                  '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
+                '</div>');
+            var slRulerHtml = slg
+              ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· 100U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
+              : '';
 
             h.push('<div class="card">' +
               '<div class="row-between">' +
@@ -2946,7 +3056,7 @@
               '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送" : "静音") + '</button>' +
               '</div></div>' +
               (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
-              '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近4小时价格轨迹与EMA20走势图"></canvas></div>' +
+              '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近12小时价格轨迹与15m EMA20走势图"></canvas></div>' +
               '<div class="gauge-box">' +
               '<div class="gauge-labels num">' +
               '<span class="ok-txt" id="p5-dsup-' + esc(c.sym) + '">撑 $' + fmt(sup, dec) + ' (' + fmtS(dSup, 2) + '%)</span>' +
@@ -2959,37 +3069,36 @@
               '<div class="lvl-grid num">' +
               '<div class="lvl-cell"><div class="lvl-k">关键支撑</div><div class="lvl-v ok-txt">$' + fmt(sup, dec) + '</div><div class="lvl-s ok-txt" id="p5-lsup-' + esc(c.sym) + '">' + fmtS(dSup, 2) + '%</div></div>' +
               '<div class="lvl-cell"><div class="lvl-k">时段 VWAP</div><div class="lvl-v">$' + fmt(vw, dec) + '</div><div class="lvl-s ' + (dVw >= 0 ? "up" : "down") + '" id="p5-lvw-' + esc(c.sym) + '">' + fmtS(dVw, 2) + '%</div></div>' +
-              '<div class="lvl-cell"><div class="lvl-k">15m EMA20</div><div class="lvl-v">$' + fmt(e20_15, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
+              '<div class="lvl-cell"><div class="lvl-k">' + (kl.ema20_1h ? '1h EMA20' : '15m EMA20') + '</div><div class="lvl-v">$' + fmt(e20_1h, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
               '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
               '</div>' +
-              '<div class="tf-strip num">' +
-              '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
-              '<div class="tf-cell"><div class="tf-k">15M 结构趋势</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(m15t.dev_ema20_pct || 0, 2) + '%</div></div>' +
-              '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
-              '</div>' +
+              tfStripHtml +
               '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
               (function () {
                 var eg = c.entry_guide;
                 if (!eg || !eg.short || !eg.long) return '';
-                var ev = p5EvalEntryStatus(eg, lpx) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
+                var ev = p5EvalEntryStatus(eg, lpx, m15t.dir) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
                 var pri = eg.primary || "BOTH";
+                var counterShortTag = isSwingTf ? "逆4h慎空" : "逆1h慎空";
+                var counterLongTag = isSwingTf ? "逆4h慎接" : "逆1h慎接";
                 var mkShort = function (isPri) {
-                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">逆1h慎空</span>' : '<span class="pill">空参考</span>');
+                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">空参考</span>');
                   return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
                     '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
                     '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + clean(ev.sText) + '</span><span>锚点：' + clean(eg.short.anchor || "EMA20/VWAP") + '</span></div></div>';
+                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + clean(ev.sText) + '</span><span>锚点：' + clean(eg.short.anchor || "1h EMA20/VWAP") + '</span></div></div>';
                 };
                 var mkLong = function (isPri) {
-                  var tag = pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">逆1h慎接</span>' : '<span class="pill">多参考</span>');
+                  var tag = pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">' + counterLongTag + '</span>' : '<span class="pill">多参考</span>');
                   return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
                     '<div class="eg-head"><span class="eg-title up">▲ 做多回调区 ' + tag + '</span>' +
                     '<span class="eg-px num">$' + fmt(eg.long.lo, dec) + ' ~ $' + fmt(eg.long.hi, dec) + ' <span class="muted">(-' + fmt(eg.long.pct_lo, 2) + '%~-' + fmt(eg.long.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + clean(ev.lText) + '</span><span>锚点：' + clean(eg.long.anchor || "EMA20/VWAP") + '</span></div></div>';
+                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + clean(ev.lText) + '</span><span>锚点：' + clean(eg.long.anchor || "1h EMA20/VWAP") + '</span></div></div>';
                 };
                 var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
                 return '<div class="eg-box">' + rowsHtml + '</div>';
               })() +
+              slRulerHtml +
               (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
                 var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
                 var showEp = inZone ? lpx : tk.entry_price;
@@ -3013,7 +3122,7 @@
                 '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
                 '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
                 '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
-                '<div class="field"><label>杠杆(上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + '"></div>' +
+                '<div class="field"><label>杠杆(建议 ≤ ' + esc((slg && slg.safe_lev) || c.max_leverage || 10) + 'x · 上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + '"></div>' +
                 '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
                 '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
                 '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
