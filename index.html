@@ -626,7 +626,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.1.0</span>
+        <span id="pill-ver" class="pill">v9.1.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -892,7 +892,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.1.0", "pill");
+        setText("pill-ver", "v9.1.1", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1623,6 +1623,19 @@
         return d4 === 1 && d1 === 1 && d15 >= 0;
       }
 
+      function p5ClassifyGrade(tft) {
+        if (!tft || !tft.h4 || !tft.h1 || !tft.m15) {
+          return { grade: "C", dir: "NONE", label: "C级·不做", pillCls: "" };
+        }
+        var d4 = Number(tft.h4.dir || 0), d1 = Number(tft.h1.dir || 0), d15 = Number(tft.m15.dir || 0);
+        if (d4 === 1 && d1 === 1 && d15 >= 0) return { grade: "A", dir: "LONG", label: "A级多", pillCls: "pill-up" };
+        if (d4 === -1 && d1 === -1 && d15 <= 0) return { grade: "A", dir: "SHORT", label: "A级空", pillCls: "pill-down" };
+        if (d4 === 1 && d1 === 1 && d15 === -1) return { grade: "B", dir: "LONG", label: "B级·等企稳", pillCls: "pill-gold" };
+        if (d4 === -1 && d1 === -1 && d15 === 1) return { grade: "B", dir: "SHORT", label: "B级·等滞涨", pillCls: "pill-gold" };
+        if (d4 === 0 && d1 === 1 && d15 === 1) return { grade: "B", dir: "LONG", label: "B级·轻仓多", pillCls: "pill-gold" };
+        return { grade: "C", dir: "NONE", label: "C级·不做", pillCls: "" };
+      }
+
       function p5UpdateClosePreview(pid) {
         var p5 = perp500State();
         var opens = p5.open_positions || (p5.ledger && p5.ledger.open_positions) || [];
@@ -2088,6 +2101,7 @@
         card.live_px = livePx;
         card.chg_session_pct = (sessOpen > 0) ? Math.round((livePx / sessOpen - 1) * 10000) / 100 : card.chg_session_pct;
         card.tf_trends = { mode: "4H_1H_15M", h4: h4Obj, h1: h1Obj, m15: m15Obj, alignment: al };
+        card.grade_info = p5ClassifyGrade(card.tf_trends);
         card.trend_view = card.trend_view || {};
         card.trend_view.bias = h4Obj.bias;
         card.trend_view.bias_label = al.label;
@@ -2880,7 +2894,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.1.0): perp500").then(function (ud) {
+        }, "sync(mobile v9.1.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3051,7 +3065,7 @@
           (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已超 1000 U：本月可提走 ' + fmt(disc.sweep_u, 0) + ' U 转入美股本金（短线现金流 → 长线复利）</div>') : '') +
           '<details class="fold" style="margin-top: 8px;"><summary>纪律规则</summary>' +
           '<div class="muted" style="margin-top: 8px;">' +
-          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日亏 −30 U 收工。<br>' +
+          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日亏 −30 U 收工（A级=主攻；B级=等15m企稳升A，或前3笔轻仓短多；C级=分歧/逆4h不做）。<br>' +
           '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
           '3. 平半规则：浮盈达 +1R 先平一半并把止损推到保本，余仓跟随 1h EMA20 移动止损。<br>' +
           '4. 敞口上限：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%。<br>' +
@@ -3229,9 +3243,13 @@
               ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· 100U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
               : '';
 
+            var gInfo = isSwingTf ? p5ClassifyGrade(tft) : null;
+            var gradePillHtml = gInfo ? (' <span class="pill ' + gInfo.pillCls + '" data-p5-grade="' + esc(gInfo.grade) + '">' + esc(gInfo.label) + '</span>') : '';
+
             h.push('<div class="card">' +
               '<div class="row-between">' +
-              '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong> ' +
+              '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong>' +
+              gradePillHtml + ' ' +
               '<span class="pill ' + alPillCls + '">' + clean(al.score || biasArrow) + '</span></div>' +
               '<div class="row">' +
               '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
@@ -3257,12 +3275,7 @@
               '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
               '</div>' +
               tfStripHtml +
-              (function () {
-                var aLong = isSwingTf && p5IsAGrade(tft, "LONG");
-                var aShort = isSwingTf && p5IsAGrade(tft, "SHORT");
-                var aPillHtml = aLong ? ' <span class="pill pill-up">A级多</span>' : (aShort ? ' <span class="pill pill-down">A级空</span>' : '');
-                return '<div class="align-bar"><div><strong>共振结论</strong>' + aPillHtml + '</div><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>';
-              })() +
+              '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
               (function () {
                 var eg = c.entry_guide;
                 if (!eg || !eg.short || !eg.long) return '';
