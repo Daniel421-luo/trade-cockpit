@@ -626,7 +626,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.1.1</span>
+        <span id="pill-ver" class="pill">v9.1.2</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -892,7 +892,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.1.1", "pill");
+        setText("pill-ver", "v9.1.2", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -966,7 +966,7 @@
         // ── 第 2 块：我的当前持仓管家（仅在有持仓时置顶显示；空仓时自动隐藏不占屏！） ──
         if (opens.length) {
           h.push('<section class="panel" id="positions-panel"><div class="panel-head"><h2>我的当前持仓（第1阶盯 -9% 硬止损 | 第2阶屏蔽20日线直盯 50 日均线）</h2>' +
-            '<span class="muted">浮盈≥20%切Firstrade 7月0.78×实值Call；每涨+75%抽20%现金锁利</span></div><div class="stack">');
+            '<span class="muted">浮盈≥20%切Firstrade 7月0.78×实值Call（留10–15%现金垫）；+40%抽15%推保本、+75%滚仓抽20%锁利</span></div><div class="stack">');
           opens.forEach(function (p) {
             var isLeaps = p.pos_type === "LEAPS_CALL";
             var isPerp = p.pos_type === "PERP_ISOLATED";
@@ -1996,15 +1996,19 @@
         return lo;
       }
 
-      function p5ComputeSlGuide(tick, px, atr1h, maxLev) {
+      function p5ComputeSlGuide(tick, px, atr1h, maxLev, eqOverride) {
         if (!(px > 0) || !(atr1h > 0)) return null;
+        var eq = Number(eqOverride || (state && state.perp500 && state.perp500.ledger && state.perp500.ledger.equity_u) || 500);
+        var baseMgn = eq >= 1000 ? Math.min(3000, Math.round(eq * 0.10)) : 100;
+        var riskBud = eq >= 1000 ? (Math.round(eq * 0.02 * 10) / 10) : 20;
         var atr1hPct = Math.round(atr1h / px * 10000) / 100;
         var minSlPct = Math.max(0.25, Math.round(0.80 * atr1hPct * 100) / 100);
         var mLev = Number(maxLev || 10);
-        var safeLev = Math.min(mLev, Math.max(1, Math.floor(20.0 / minSlPct)));
-        var estLossU = Math.round(100.0 * safeLev * minSlPct / 100.0 * 10) / 10;
+        var maxLossMgnPct = (riskBud / Math.max(1, baseMgn)) * 100;
+        var safeLev = Math.min(mLev, Math.max(1, Math.floor(maxLossMgnPct / minSlPct)));
+        var estLossU = Math.round(baseMgn * safeLev * minSlPct / 100.0 * 10) / 10;
         return {
-          atr1h_pct: atr1hPct, min_sl_pct: minSlPct, base_margin_u: 100, risk_budget_u: 20,
+          atr1h_pct: atr1hPct, min_sl_pct: minSlPct, base_margin_u: baseMgn, risk_budget_u: riskBud,
           safe_lev: safeLev, max_lev: mLev, est_loss_u: estLossU,
           sl_long: p5RoundTick(px * (1 - minSlPct / 100), tick),
           sl_short: p5RoundTick(px * (1 + minSlPct / 100), tick)
@@ -2325,12 +2329,17 @@
           if (inToday) dayReal += Number(c.net_pnl_u || 0);
         });
         var dayRealU = Math.round(dayReal * 100) / 100;
+        var eq = Number(led.equity_u || 0);
+        var eqRef = eq > 0 ? eq : 500;
+        var lossStopU = Math.round(Math.max(10, eqRef * 0.04) * 10) / 10;
+        var baseMgnU = eqRef >= 1000 ? Math.min(3000, Math.round(eqRef * 0.10)) : 100;
+        var riskBudU = eqRef >= 1000 ? (Math.round(eqRef * 0.02 * 10) / 10) : 20;
         var tier = "NORMAL", stopReason = "";
-        if (dayTrades >= 6 || dayRealU <= -30) {
+        if (dayTrades >= 6 || dayRealU <= -lossStopU) {
           tier = "STOP";
           stopReason = dayTrades >= 6
             ? ("今日已开 " + dayTrades + " 笔（第 6 笔后收工）")
-            : ("今日已实现 −" + fmt(Math.abs(dayRealU), 2) + " U（触及 −30 U 熔断线）");
+            : ("今日已实现 −" + fmt(Math.abs(dayRealU), 2) + " U（触及余额 4.0% / −" + fmt(lossStopU, 1) + " U 熔断线）");
         } else if (dayTrades >= 3) {
           tier = "A_ONLY";
         }
@@ -2346,7 +2355,6 @@
           else openRisk += Math.max(0, Number(p.margin_u || 0));
         });
         var openRiskU = Math.round(openRisk * 100) / 100;
-        var eq = Number(led.equity_u || 0);
         var openRiskPct = eq > 0 ? Math.round((openRiskU / eq) * 10000) / 100 : 0;
         var sweepU = eq > 1000 ? Math.floor((eq - 1000) / 10) * 10 : 0;
 
@@ -2365,6 +2373,10 @@
         return {
           day_trades: dayTrades,
           day_realized_u: dayRealU,
+          daily_loss_stop_u: lossStopU,
+          daily_loss_stop_pct: 4.0,
+          base_margin_u: baseMgnU,
+          risk_budget_u: riskBudU,
           tier: tier,
           stop_reason: stopReason,
           concurrent: opens.length,
@@ -2400,7 +2412,12 @@
           var pnl = Math.round((lpx - ep) * side * qty * 100) / 100;
           totOpenPnl += pnl;
           var osl = Number(p.orig_sl_price || p.sl_price || 0);
-          var uR = (osl > 0 && Math.abs(ep - osl) > 1e-6) ? Math.round(((lpx - ep) * side) / Math.abs(ep - osl) * 100) / 100 : null;
+          var rPx = (osl > 0 && Math.abs(ep - osl) > 1e-6) ? Math.abs(ep - osl) : 0;
+          var uR = rPx > 0 ? Math.round(((lpx - ep) * side) / rPx * 100) / 100 : null;
+          var decTick = p.sym === "BTCUSDT" ? 0.1 : 0.01;
+          var beSl = rPx > 0 ? p5RoundTick(ep + side * 0.15 * rPx, decTick) : p5RoundTick(ep, decTick);
+          var isHalved = Boolean(p.partial_closed);
+          var cushionReady = Boolean(isHalved && p.sym !== "ANTUSDT" && !p.overnight_armed && (uR == null || uR > 0));
           var posTft = cc.tf_trends || old.tf_trends || null;
           return Object.assign({}, old, p, {
             name: cc.name || p.name || old.name || "自选合约",
@@ -2409,6 +2426,8 @@
             pnl_u: pnl,
             pnl_margin_pct: margin > 0 ? Math.round((pnl / margin) * 1000) / 10 : 0,
             uR: uR,
+            breakeven_sl_px: beSl,
+            cushion_ready: cushionReady,
             tf_trends: posTft,
             trend_alert: p5EvalPosTrendAlert(p.direction, posTft)
           });
@@ -2894,7 +2913,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.1.1): perp500").then(function (ud) {
+        }, "sync(mobile v9.1.2): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3053,23 +3072,25 @@
         var frz = disc.freeze || { start: "2026-12-19", end: "2027-01-02", day_idx: 0, days: 14, trades: 0, target: 40, done: false };
         var frzMain = frz.day_idx <= 0 ? "12-19 起冻结 14 天" : (frz.done ? "冻结期满 · 可按分组复盘调参" : ("第 " + frz.day_idx + "/14 天 · " + frz.trades + "/40 笔"));
         var frzSub = frz.done ? "已可按守纪/违规/多空/杠杆复盘调参" : (esc(frz.start.slice(5)) + " ~ " + esc(frz.end.slice(5)) + " 期间不改参数");
+        var lossStopDisp = Number(disc.daily_loss_stop_u || Math.round(Math.max(10, (Number(led.equity_u || 500)) * 0.04) * 10) / 10);
+        var riskBudDisp = Number(disc.risk_budget_u || (Number(led.equity_u || 500) >= 1000 ? Math.round(Number(led.equity_u || 500) * 0.02 * 10) / 10 : 20));
         h.push('<section class="panel" id="p5-discipline">' +
           '<div class="panel-head"><h2>今日纪律闸门</h2><span class="pill ' + dPillCls + '">' + clean(dPillTxt) + '</span></div>' +
           '<div class="banner ' + dBanCls + '">' + dBanTxt + '</div>' +
           '<div class="cards" style="margin-top: 8px;">' +
-          '<div class="card"><div class="kv-label">今日已实现</div><div class="kv-val num ' + (disc.day_realized_u > 0 ? "up" : (disc.day_realized_u < 0 ? "down" : "")) + '">' + fmtS(disc.day_realized_u, 2) + ' U</div><div class="muted num">熔断线 −30 U</div></div>' +
+          '<div class="card"><div class="kv-label">今日已实现</div><div class="kv-val num ' + (disc.day_realized_u > 0 ? "up" : (disc.day_realized_u < 0 ? "down" : "")) + '">' + fmtS(disc.day_realized_u, 2) + ' U</div><div class="muted num">熔断线 −' + fmt(lossStopDisp, 1) + ' U（4.0%）</div></div>' +
           '<div class="card"><div class="kv-label">同时持仓</div><div class="kv-val num' + (disc.concurrent >= 3 ? " warn-txt" : "") + '">' + esc(disc.concurrent) + ' / 3 笔</div><div class="muted num">AI链 多 ' + esc(disc.ai_long_cnt) + ' / 空 ' + esc(disc.ai_short_cnt) + '（同向 ≤2）</div></div>' +
-          '<div class="card"><div class="kv-label">持仓总风险</div><div class="kv-val num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">' + fmt(disc.open_risk_u, 1) + ' U</div><div class="muted num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">占权益 ' + fmt(disc.open_risk_pct, 1) + '%（上限 6%）</div></div>' +
+          '<div class="card"><div class="kv-label">持仓总风险</div><div class="kv-val num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">' + fmt(disc.open_risk_u, 1) + ' U</div><div class="muted num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">占权益 ' + fmt(disc.open_risk_pct, 1) + '%（上限 6% · 单笔≤' + fmt(riskBudDisp, 1) + 'U）</div></div>' +
           '<div class="card"><div class="kv-label">参数冻结期</div><div class="kv-val num">' + esc(frzMain) + '</div><div class="muted num">' + frzSub + '</div></div>' +
           '</div>' +
-          (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已超 1000 U：本月可提走 ' + fmt(disc.sweep_u, 0) + ' U 转入美股本金（短线现金流 → 长线复利）</div>') : '') +
+          (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已破 1,000 U（超额 ' + fmt(disc.sweep_u, 0) + ' U）：单笔止损已切净值 2.0%（' + fmt(riskBudDisp, 1) + ' U）；净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股</div>') : '') +
           '<details class="fold" style="margin-top: 8px;"><summary>纪律规则</summary>' +
           '<div class="muted" style="margin-top: 8px;">' +
-          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日亏 −30 U 收工（A级=主攻；B级=等15m企稳升A，或前3笔轻仓短多；C级=分歧/逆4h不做）。<br>' +
+          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日净亏达余额 4.0%（现 −' + fmt(lossStopDisp, 1) + ' U）收工（不设连损笔数停手；A级=主攻，B级=等15m企稳或轻仓短多，C级=分歧/逆4h不做）。<br>' +
           '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
-          '3. 平半规则：浮盈达 +1R 先平一半并把止损推到保本，余仓跟随 1h EMA20 移动止损。<br>' +
-          '4. 敞口上限：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%。<br>' +
-          '5. 冻结周期：12-19 起冻结 14 天或攒满 40 笔再按分组复盘调参，权益超 1000 U 定期转美股本金。' +
+          '3. 平半与过夜：浮盈达 +1R 先平一半推保本，余仓跟 1h EMA20 移动止损；24:00（韩盘 14:30）前未触发平半的单子一律全平不过夜，仅已平半锁利余仓可保本过夜（ANT 浅盘必全清）。<br>' +
+          '4. 敞口与标尺：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%；与美股长线独立运行；破 1,000 U 后单笔止损切净值 2.0%，止损标尺维持 0.8×ATR。<br>' +
+          '5. 冻结与抽水：12-19 起冻结 14 天或攒满 40 笔再复盘调参；破 1,000 U 后净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股，永续 2.5 万–3 万 U 封顶并停做浅盘合约。' +
           '</div></details></section>');
 
         // 2. 在手单子实时盯盘与编辑区
@@ -3152,7 +3173,7 @@
               (p.note ? '<div class="muted" style="margin-top: 8px;">备注：' + clean(p.note) + '</div>' : '') +
               pAlertBanner +
               pHalfHtml +
-              (p.cushion_ready ? '<div class="banner banner-go" style="margin-top: 8px;">浮盈已达 +' + fmt(p.cushion_r, 1) + 'R！可推止损至保本 $' + fmt(p.breakeven_sl_px, dec) + ' 过夜。</div>' : '') +
+              (p.cushion_ready ? '<div class="banner banner-go" style="margin-top: 8px;">已平半锁利！余仓可推止损至保本 $' + fmt(p.breakeven_sl_px || ep, dec) + ' 过夜（ANT 除外）。</div>' : '') +
               (p.cutoff_warn ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : (p.no_sl_warn ? '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : '')) +
               '<div class="row" style="margin-top: 10px;">' +
               (p.cushion_ready && p.breakeven_sl_px ? '<button type="button" class="btn btn-primary" data-p5-movesl="' + esc(p.id) + '" data-p5-sl="' + esc(p.breakeven_sl_px) + '">标为已推保本 $' + fmt(p.breakeven_sl_px, dec) + '</button>' : '') +
@@ -3240,7 +3261,7 @@
                   '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
                 '</div>');
             var slRulerHtml = slg
-              ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· 100U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
+              ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· ' + fmt(slg.base_margin_u || 100, 0) + 'U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
               : '';
 
             var gInfo = isSwingTf ? p5ClassifyGrade(tft) : null;
@@ -3849,7 +3870,7 @@
               ? '<button type="button" class="btn btn-primary" id="ratchet-confirm-btn">确认抽出 20%（$' + fmt(cap.ratchet_lock_preview_usd, 0) + '）锁入保险箱</button><button type="button" class="btn" id="ratchet-cancel-btn">取消</button>'
               : '<button type="button" class="btn" id="ratchet-btn">滚仓锁利 20% 进保险箱</button>') +
             '<span id="ratchet-msg" class="muted"></span></div></div>'
-          ) : '<div class="muted" style="margin-top: 10px;">分工纪律：第1阶用 1x 正股试错（-9% 快刀止损）；浮盈 ≥+20% 切 Firstrade 7个月 0.78×深度实值 Call；每涨 +75% 滚仓抽 20% 现金落袋；破 50 日均线全清。</div>') +
+          ) : '<div class="muted" style="margin-top: 10px;">分工纪律：第1阶用 1x 正股试错（-9% 快刀止损，增量配平、27.2 八万年终奖分两周避财报入）；浮盈 ≥+20% 切 Firstrade 7个月 0.78×深度实值 Call（留10–15%现金垫，单只≤日均成交额10%）；+40% 抽 15% 推保本，+75% 滚仓抽 20% 落袋（破 1,000/1,500/3,000 万单向降波锁）；破 50 日均线全清。</div>') +
           '<details class="fold" style="margin-top: 10px;"><summary>校准三账户真实余额 / 登记新增入金</summary><div>' +
           '<form id="ledger-form" class="stack" style="margin-top: 12px;"><div class="form-grid">' +
           '<div class="field"><label for="lg-za-cash">众安银行 · 可用美元现金</label><input id="lg-za-cash" class="input" type="number" min="0" step="0.01" value="' + esc(zaCash) + '"></div>' +
@@ -3899,20 +3920,23 @@
           }).join("") : '<div><span class="muted">暂无打卡记录</span></div>') +
           '</div></section>');
 
-        // 4) 51个月保守 / 中性 / 乐观（第一目标 5000万 RMB）三档复利坐标
-        h.push('<details class="panel fold" open><summary>51 个月三档目标坐标：保守 / 中性 / 乐观（第一目标 5,000 万 RMB）</summary><div>' +
+        // 4) 51个月三源本金复利坐标（月供126.4万 + 年终奖52万 + 永续抽水52万）
+        h.push('<details class="panel fold" open><summary>51 个月三档目标坐标：去偏 +87.3% / 基线 +135.6% / 冲刺 +222%（第一目标 5,000 万 RMB）</summary><div>' +
           '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(rm.anti_chase_law || "") + '</div>' +
           '<div class="cards" style="margin-top: 12px;">' +
           (rm.milestones || []).filter(function (m) { return m.m >= 12; }).map(function (m) {
             var title = m.m === 51 ? "M51 终局（2031.03）" : ("M" + m.m + " 第" + (m.m / 12) + "年");
+            var flr = m.floor50_wan;
             var cons = m.conservative_wan != null ? m.conservative_wan : m.base60_wan;
             var neut = m.neutral_wan != null ? m.neutral_wan : m.strong150_wan;
             var opti = m.optimistic_wan != null ? m.optimistic_wan : m.north261_wan;
-            return '<div class="card"><div class="row-between"><strong>' + title + '</strong><span class="muted num">累计本金 ' + fmt(m.cum_principal_wan, 1) + '万</span></div>' +
+            var sweepTxt = m.perp_sweep_cum_wan ? (" + 抽水 " + fmt(m.perp_sweep_cum_wan, 0) + "万") : "";
+            return '<div class="card"><div class="row-between"><strong>' + title + '</strong><span class="muted num">场外本金 ' + fmt(m.cum_principal_wan, 1) + '万' + sweepTxt + '</span></div>' +
               '<div class="list-rows" style="margin-top: 4px;">' +
-              '<div><span class="muted">保守档（含熊市考验）</span><span class="num">' + fmt(cons, 1) + ' 万</span></div>' +
-              '<div><span class="muted">中性档（AI浪潮接力）</span><span class="num">' + fmt(neut, 1) + ' 万</span></div>' +
-              '<div><span class="muted"><strong>乐观 · 第一目标</strong></span><span class="num up"><strong>' + fmt(opti, 0) + ' 万</strong></span></div>' +
+              (flr != null ? '<div><span class="muted">稳健底线（+50% 年化）</span><span class="num">' + fmt(flr, 1) + ' 万</span></div>' : '') +
+              '<div><span class="muted">去偏档（+87.3% 年化）</span><span class="num">' + fmt(cons, 1) + ' 万</span></div>' +
+              '<div><span class="muted">基线档（+135.6% 年化）</span><span class="num">' + fmt(neut, 1) + ' 万</span></div>' +
+              '<div><span class="muted"><strong>冲刺 · 5,000万线（+222%）</strong></span><span class="num up"><strong>' + fmt(opti, 1) + ' 万</strong></span></div>' +
               '</div></div>';
           }).join("") + '</div></div></details>');
 
@@ -4082,8 +4106,8 @@
           "## 核心武器与纪律底座",
           "- 选股漏斗(v8.0)：每周扫全美股 7,300+ 只（含跨界无偏高增池），硬卡市值 $15亿~$2,500亿、日成交额 ≥$2,500万、上市满40天；解除存储/老龙头1.5年5x永久拉黑（仅拦截当下垂直吹泡，允许洗盘后抓二浪）；接入Yahoo实时财报(营收/EPS/毛利率/4季超预期) + 机构望远镜(30天盈利预期上调/下调投票比、距财报<=5天禁开新仓红灯、6-8个月期权实测价差>18%预警、空头比例)；周中防雷红线-12%。",
           "- 第 1 阶（右侧试错）：集中最多 2 仓 1x 正股（各 50%），跌破 -9% 或破 MA50×0.96 快刀止损；满 20 交易日涨幅 <+10% 汰弱留强。",
-          "- 第 2 阶（主升点火与锁利）：浮盈 ≥+20% 屏蔽 20 日均线洗盘，在 Firstrade 切 7 个月 0.78×现价深度实值 Call；每再涨 +75% 向上移仓并强制抽 20% 锁回现金保险箱；收盘破 50 日均线缓冲区全清。",
-          "- 第 3 级（币安永续）：日常 0 U 休眠停掉高频刷单，仅留极端事件对冲备选。",
+          "- 第 2 阶（主升点火与锁利）：浮盈 ≥+20% 屏蔽 20 日均线洗盘，在 Firstrade 切 7 个月 0.78×现价深度实值 Call（留 10%–15% 现金垫）；+40% 抽 15% 锁现推保本；+75% 向上移仓抽 20%（破 1,000/1,500/3,000 万单向降波锁）；收盘破 50 日均线缓冲区全清。",
+          "- 第 3 级（币安永续）：与美股长线独立运行，4H+1H+15M 波段沙盒，单日净亏 4.0% 熔断、未平半 24:00 必清（仅平半余仓保本过夜，ANT 全清）、破 1,000 U 切 2.0% 动态止损。",
           "",
           "## 当前状态",
           "- 今晚动作：" + ((reg.tonight && reg.tonight.headline) || reg.gear_title || ""),
