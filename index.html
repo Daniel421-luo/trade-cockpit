@@ -626,7 +626,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.0.1</span>
+        <span id="pill-ver" class="pill">v9.1.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -892,7 +892,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.0.1", "pill");
+        setText("pill-ver", "v9.1.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1542,24 +1542,58 @@
         return fallbackPx;
       }
 
-      function p5AuditFlags(sym, dir, margin, lev, sl, cards, dayCntBefore) {
+      function p5CountDailyTrades(led, todayStr) {
+        var seen = {};
+        ((led && led.open_positions) || []).forEach(function (p) {
+          if (p.entry_bj_date === todayStr) seen[p.parent_pos_id || String(p.id || "").split("_p")[0]] = 1;
+        });
+        ((led && led.closed_trades) || []).forEach(function (c) {
+          if (c.entry_bj_date === todayStr) seen[c.parent_pos_id || String(c.id || "").split("_p")[0]] = 1;
+        });
+        return Object.keys(seen).length;
+      }
+
+      function p5AuditFlags(sym, dir, margin, lev, sl, cards, dayCntBefore, led, selfId) {
         var fl = [];
-        var c = (cards || []).filter(function (x) { return x.sym === sym; })[0];
+        var normSym = p5NormSym(sym);
+        var c = (cards || []).filter(function (x) { return x.sym === normSym || x.sym === sym; })[0];
         var tier = c ? c.tier : "custom";
         var tft = (c && c.tf_trends) || {};
         var h4b = tft.h4 ? tft.h4.bias : null;
         var h1b = (tft.h1 && tft.h1.bias) || (c && c.trend_view && c.trend_view.bias) || null;
         var m15b = tft.m15 ? tft.m15.bias : null;
         var m5b = tft.m5 ? tft.m5.bias : null;
-        var want = dir === "LONG" ? "BULL" : "BEAR";
-        var opp = dir === "LONG" ? "BEAR" : "BULL";
-        var maxLev = Number((c && c.max_leverage) || (sym === "XAUUSDT" ? 35 : ((sym === "BTCUSDT" || sym === "TSLAUSDT" || sym === "NVDAUSDT") ? 15 : 10)));
+        var dirNorm = String(dir || "LONG").toUpperCase();
+        var want = dirNorm === "LONG" ? "BULL" : "BEAR";
+        var opp = dirNorm === "LONG" ? "BEAR" : "BULL";
+        var maxLev = Number((c && c.max_leverage) || (normSym === "XAUUSDT" ? 35 : ((normSym === "BTCUSDT" || normSym === "TSLAUSDT" || normSym === "NVDAUSDT") ? 15 : 10)));
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > maxLev) fl.push("杠杆超" + maxLev + "x");
         if (margin > 100) fl.push("单笔超100U");
         if (tier === "red") fl.push("红灯标的开仓");
         else if (tier === "custom") fl.push("池外自选合约");
-        if (dayCntBefore >= 3) fl.push("当日超3笔");
+        if (dayCntBefore >= 6) {
+          fl.push("当日超6笔");
+        } else if (dayCntBefore >= 3) {
+          var wantGrade = (h4b === want && h1b === want && m15b !== opp);
+          if (!wantGrade) fl.push("第4-6笔非A级");
+        }
+        if (dirNorm === "SHORT" && h4b && h4b !== "BEAR") fl.push("空单非4h空头");
+        if (led && Array.isArray(led.open_positions)) {
+          var aiSet = { SNDKUSDT: 1, SKHYNIXUSDT: 1, NVDAUSDT: 1, ANTUSDT: 1 };
+          var others = led.open_positions.filter(function (p) {
+            if (selfId && p.id === selfId) return false;
+            if (p5NormSym(p.sym) === normSym && String(p.direction || "LONG").toUpperCase() === dirNorm) return false;
+            return true;
+          });
+          if (others.length >= 3) fl.push("同时持仓超3笔");
+          if (aiSet[normSym]) {
+            var aiSame = others.filter(function (p) {
+              return aiSet[p5NormSym(p.sym)] && String(p.direction || "LONG").toUpperCase() === dirNorm;
+            }).length;
+            if (aiSame >= 2) fl.push("AI链同向超2笔");
+          }
+        }
         if (h4b) {
           if (h4b === opp) {
             if (h1b === want && m15b === want) fl.push("逆4h·顺1h/15m反弹");
@@ -1580,6 +1614,13 @@
 
       function p5TfToneCls(dir) {
         return dir > 0 ? "up" : (dir < 0 ? "down" : "warn-txt");
+      }
+
+      function p5IsAGrade(tft, dir) {
+        if (!tft || !tft.h4 || !tft.h1 || !tft.m15) return false;
+        var d4 = Number(tft.h4.dir || 0), d1 = Number(tft.h1.dir || 0), d15 = Number(tft.m15.dir || 0);
+        if (String(dir || "LONG").toUpperCase() === "SHORT") return d4 === -1 && d1 === -1 && d15 <= 0;
+        return d4 === 1 && d1 === 1 && d15 >= 0;
       }
 
       function p5UpdateClosePreview(pid) {
@@ -2149,7 +2190,9 @@
           sState = "WAIT"; sText = "再弹 +" + fmt((s.lo / px - 1) * 100, 2) + "% 到区 · 勿追空"; sCls = "muted";
         } else if (px <= s.hi) {
           if (pri === "LONG") {
-            sState = "COUNTER"; sText = isSwing ? "达反抽带 · 逆4h慎空" : "达反抽带 · 逆1h慎空"; sCls = "warn-txt";
+            sState = "COUNTER"; sText = isSwing ? "达反抽带 · 逆4h不做空" : "达反抽带 · 逆1h慎空"; sCls = "warn-txt";
+          } else if (isSwing && pri === "BOTH") {
+            sState = "COUNTER"; sText = "达反抽带 · 4h未转空不做空"; sCls = "warn-txt";
           } else if (isSwing && m15Dir > 0) {
             sState = "BLOCKED"; sText = "15m逼空中 · 禁左侧摸顶（等15m滞涨）"; sCls = "warn-txt";
           } else {
@@ -2254,6 +2297,75 @@
         return null;
       }
 
+      function p5ComputeDiscipline(p5) {
+        var led = (p5 && p5.ledger) || {};
+        var opens = (p5 && p5.open_positions) || led.open_positions || [];
+        var closed = led.closed_trades || [];
+        var todayStr = bjToday();
+        var todayMmdd = todayStr.slice(5);
+        var dayTrades = (p5 && p5.today_trades != null) ? Number(p5.today_trades) : p5CountDailyTrades(led, todayStr);
+        var dayReal = 0;
+        closed.forEach(function (c) {
+          var exT = String(c.exit_bj_time || "").trim();
+          var inToday = exT ? (exT.indexOf(todayMmdd) === 0) : (c.entry_bj_date === todayStr);
+          if (inToday) dayReal += Number(c.net_pnl_u || 0);
+        });
+        var dayRealU = Math.round(dayReal * 100) / 100;
+        var tier = "NORMAL", stopReason = "";
+        if (dayTrades >= 6 || dayRealU <= -30) {
+          tier = "STOP";
+          stopReason = dayTrades >= 6
+            ? ("今日已开 " + dayTrades + " 笔（第 6 笔后收工）")
+            : ("今日已实现 −" + fmt(Math.abs(dayRealU), 2) + " U（触及 −30 U 熔断线）");
+        } else if (dayTrades >= 3) {
+          tier = "A_ONLY";
+        }
+        var aiSet = { SNDKUSDT: 1, SKHYNIXUSDT: 1, NVDAUSDT: 1, ANTUSDT: 1 };
+        var aiLong = 0, aiShort = 0, openRisk = 0;
+        opens.forEach(function (p) {
+          var ps = p5NormSym(p.sym);
+          var pd = String(p.direction || "LONG").toUpperCase();
+          if (aiSet[ps]) { if (pd === "LONG") aiLong += 1; else aiShort += 1; }
+          var ep = Number(p.entry_price || 0), sl = Number(p.sl_price || 0), qty = Number(p.qty || 0);
+          var side = pd === "LONG" ? 1 : -1;
+          if (sl > 0 && ep > 0 && qty > 0) openRisk += Math.max(0, (ep - sl) * side * qty);
+          else openRisk += Math.max(0, Number(p.margin_u || 0));
+        });
+        var openRiskU = Math.round(openRisk * 100) / 100;
+        var eq = Number(led.equity_u || 0);
+        var openRiskPct = eq > 0 ? Math.round((openRiskU / eq) * 10000) / 100 : 0;
+        var sweepU = eq > 1000 ? Math.floor((eq - 1000) / 10) * 10 : 0;
+
+        var fStart = "2026-12-19", fEnd = "2027-01-02";
+        var startMs = Date.parse(fStart + "T00:00:00+08:00");
+        var todayMs = Date.parse(todayStr + "T00:00:00+08:00");
+        var dayIdx = Math.floor((todayMs - startMs) / 86400000) + 1;
+        var fSeen = {};
+        (led.open_positions || []).forEach(function (p) {
+          if ((p.entry_bj_date || "") >= fStart) fSeen[p.parent_pos_id || String(p.id || "").split("_p")[0]] = 1;
+        });
+        closed.forEach(function (c) {
+          if ((c.entry_bj_date || "") >= fStart) fSeen[c.parent_pos_id || String(c.id || "").split("_p")[0]] = 1;
+        });
+        var fTrades = Object.keys(fSeen).length;
+        return {
+          day_trades: dayTrades,
+          day_realized_u: dayRealU,
+          tier: tier,
+          stop_reason: stopReason,
+          concurrent: opens.length,
+          ai_long_cnt: aiLong,
+          ai_short_cnt: aiShort,
+          open_risk_u: openRiskU,
+          open_risk_pct: openRiskPct,
+          sweep_u: sweepU,
+          freeze: {
+            start: fStart, end: fEnd, day_idx: dayIdx, days: 14,
+            trades: fTrades, target: 40, done: (dayIdx > 14 || fTrades >= 40)
+          }
+        };
+      }
+
       function p5RebuildDerivedState(p5, cardsSnap) {
         if (!p5) return p5;
         var led = p5.ledger || { initial_capital_u: 500, equity_u: 500, cum_fee_u: 0, open_positions: [], closed_trades: [], daily_reviews: [] };
@@ -2329,6 +2441,7 @@
         p5.open_positions = enriched;
         p5.total_open_pnl_u = Math.round(totOpenPnl * 100) / 100;
         p5.today_trades = Object.keys(rootSet).length;
+        p5.discipline = p5ComputeDiscipline(p5);
         p5.closed_summary = {
           count: closed.length,
           win_rate: closed.length ? Math.round((wins.length / closed.length) * 1000) / 10 : 0,
@@ -2610,11 +2723,13 @@
               if (sl != null) { exist.sl_price = sl; exist.orig_sl_price = sl; }
               if (tp != null) exist.tp_price = tp;
               if (noteIn) exist.note = ((exist.note ? (exist.note + " | ") : "") + "加仓:" + noteIn).slice(0, 200);
-              var addFl = p5AuditFlags(sym, dirNorm, totMgn, lev, exist.sl_price, cardsSnap, 0);
+              var dayCntNow = p5CountDailyTrades(led, todayStr);
+              var addFl = p5AuditFlags(sym, dirNorm, totMgn, lev, exist.sl_price, cardsSnap, dayCntNow, led, exist.id);
               exist.flags = Array.isArray(exist.flags) ? exist.flags.slice() : [];
               addFl.forEach(function (f) { if (exist.flags.indexOf(f) < 0) exist.flags.push(f); });
             } else {
-              var fl = p5AuditFlags(sym, dirNorm, qm.m, lev, sl, cardsSnap, 0);
+              var dayCntOpen = p5CountDailyTrades(led, todayStr);
+              var fl = p5AuditFlags(sym, dirNorm, qm.m, lev, sl, cardsSnap, dayCntOpen, led);
               led.open_positions.unshift({
                 id: sym + "_" + Date.now(), sym: sym, direction: dirNorm, order_type: payload.order_type || "LIMIT",
                 entry_price: ep, sl_price: sl, orig_sl_price: sl, tp_price: tp, margin_u: qm.m, leverage: lev,
@@ -2765,7 +2880,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.0.1): perp500").then(function (ud) {
+        }, "sync(mobile v9.1.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -2911,6 +3026,38 @@
         }
         h.push('</section>');
 
+        var disc = p5.discipline || p5ComputeDiscipline(p5);
+        var nextN = disc.day_trades + 1;
+        var dPillCls = disc.tier === "STOP" ? "pill-down" : (disc.tier === "A_ONLY" ? "pill-gold" : "pill-up");
+        var dPillTxt = disc.tier === "STOP" ? "今日收工" : (disc.tier === "A_ONLY" ? ("只做 A 级 · 第 " + nextN + "/6 笔") : ("正常开仓 · 第 " + nextN + " 笔"));
+        var dBanCls = disc.tier === "STOP" ? "banner-stop" : (disc.tier === "A_ONLY" ? "banner-wait" : "banner-go");
+        var dBanTxt = disc.tier === "STOP"
+          ? ("今日收工：" + clean(disc.stop_reason) + "。第 7 笔以后单笔均赚仅 +4 U、手续费最高，趋势照看不开新仓")
+          : (disc.tier === "A_ONLY"
+            ? ("今日已开 " + disc.day_trades + " 笔 · 第 4–6 笔只做卡片标「A级」的机会：4H+1H 同向且 15M 已企稳")
+            : ("今日已开 " + disc.day_trades + " 笔 · 前 3 笔正常做（4H+1H 同向优先）"));
+        var frz = disc.freeze || { start: "2026-12-19", end: "2027-01-02", day_idx: 0, days: 14, trades: 0, target: 40, done: false };
+        var frzMain = frz.day_idx <= 0 ? "12-19 起冻结 14 天" : (frz.done ? "冻结期满 · 可按分组复盘调参" : ("第 " + frz.day_idx + "/14 天 · " + frz.trades + "/40 笔"));
+        var frzSub = frz.done ? "已可按守纪/违规/多空/杠杆复盘调参" : (esc(frz.start.slice(5)) + " ~ " + esc(frz.end.slice(5)) + " 期间不改参数");
+        h.push('<section class="panel" id="p5-discipline">' +
+          '<div class="panel-head"><h2>今日纪律闸门</h2><span class="pill ' + dPillCls + '">' + clean(dPillTxt) + '</span></div>' +
+          '<div class="banner ' + dBanCls + '">' + dBanTxt + '</div>' +
+          '<div class="cards" style="margin-top: 8px;">' +
+          '<div class="card"><div class="kv-label">今日已实现</div><div class="kv-val num ' + (disc.day_realized_u > 0 ? "up" : (disc.day_realized_u < 0 ? "down" : "")) + '">' + fmtS(disc.day_realized_u, 2) + ' U</div><div class="muted num">熔断线 −30 U</div></div>' +
+          '<div class="card"><div class="kv-label">同时持仓</div><div class="kv-val num' + (disc.concurrent >= 3 ? " warn-txt" : "") + '">' + esc(disc.concurrent) + ' / 3 笔</div><div class="muted num">AI链 多 ' + esc(disc.ai_long_cnt) + ' / 空 ' + esc(disc.ai_short_cnt) + '（同向 ≤2）</div></div>' +
+          '<div class="card"><div class="kv-label">持仓总风险</div><div class="kv-val num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">' + fmt(disc.open_risk_u, 1) + ' U</div><div class="muted num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">占权益 ' + fmt(disc.open_risk_pct, 1) + '%（上限 6%）</div></div>' +
+          '<div class="card"><div class="kv-label">参数冻结期</div><div class="kv-val num">' + esc(frzMain) + '</div><div class="muted num">' + frzSub + '</div></div>' +
+          '</div>' +
+          (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已超 1000 U：本月可提走 ' + fmt(disc.sweep_u, 0) + ' U 转入美股本金（短线现金流 → 长线复利）</div>') : '') +
+          '<details class="fold" style="margin-top: 8px;"><summary>纪律规则</summary>' +
+          '<div class="muted" style="margin-top: 8px;">' +
+          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日亏 −30 U 收工。<br>' +
+          '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
+          '3. 平半规则：浮盈达 +1R 先平一半并把止损推到保本，余仓跟随 1h EMA20 移动止损。<br>' +
+          '4. 敞口上限：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%。<br>' +
+          '5. 冻结周期：12-19 起冻结 14 天或攒满 40 笔再按分组复盘调参，权益超 1000 U 定期转美股本金。' +
+          '</div></details></section>');
+
         // 2. 在手单子实时盯盘与编辑区
         h.push('<section class="panel"><div class="panel-head"><h2>我的在手单子（实时浮盈 · 随时改止损/平仓结算）</h2>' +
           '<span class="muted">操作在币安，单子放这里盯浮盈与记复盘</span></div>');
@@ -2947,6 +3094,11 @@
             var pAlertBanner = pAlert
               ? ('<div class="banner ' + (pAlert.level === "RED" ? "banner-stop" : "banner-wait") + '" style="margin-top: 8px;"><strong>' + (pAlert.level === "RED" ? "【红牌】" : "【黄牌】") + clean(pAlert.title) + '</strong>：' + clean(pAlert.text) + '</div>')
               : "";
+            var ema1h = pCard && pCard.trend_view && pCard.trend_view.key_levels && pCard.trend_view.key_levels.ema20_1h;
+            var bePx = p.breakeven_sl_px || (osl > 0 && Math.abs(ep - osl) > 1e-6 ? p5RoundTick(ep + side * 0.15 * Math.abs(ep - osl), p.sym === "BTCUSDT" ? 0.1 : 0.01) : null);
+            var pHalfHtml = (uR != null && uR >= 1 && !p.partial_closed)
+              ? ('<div class="banner banner-go" style="margin-top: 8px;">【+1R 平半】浮盈 +' + fmt(uR, 2) + 'R：平一半落袋，止损推到保本 $' + fmt(bePx, dec) + '；余仓跟随 1h EMA20（' + (ema1h ? ('$' + fmt(ema1h, dec)) : '--') + '）移动止损</div>')
+              : (p.partial_closed && ema1h ? ('<div class="muted num" style="margin-top: 8px;">余仓移动止损：跌破 1h EMA20 $' + fmt(ema1h, dec) + ' 离场</div>') : "");
 
             var posGaugeHtml = "";
             if (p.sl_price && p.tp_price) {
@@ -2985,6 +3137,7 @@
                 : '') +
               (p.note ? '<div class="muted" style="margin-top: 8px;">备注：' + clean(p.note) + '</div>' : '') +
               pAlertBanner +
+              pHalfHtml +
               (p.cushion_ready ? '<div class="banner banner-go" style="margin-top: 8px;">浮盈已达 +' + fmt(p.cushion_r, 1) + 'R！可推止损至保本 $' + fmt(p.breakeven_sl_px, dec) + ' 过夜。</div>' : '') +
               (p.cutoff_warn ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : (p.no_sl_warn ? '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(p.cutoff_note) + '</div>' : '')) +
               '<div class="row" style="margin-top: 10px;">' +
@@ -3104,16 +3257,22 @@
               '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
               '</div>' +
               tfStripHtml +
-              '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
+              (function () {
+                var aLong = isSwingTf && p5IsAGrade(tft, "LONG");
+                var aShort = isSwingTf && p5IsAGrade(tft, "SHORT");
+                var aPillHtml = aLong ? ' <span class="pill pill-up">A级多</span>' : (aShort ? ' <span class="pill pill-down">A级空</span>' : '');
+                return '<div class="align-bar"><div><strong>共振结论</strong>' + aPillHtml + '</div><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>';
+              })() +
               (function () {
                 var eg = c.entry_guide;
                 if (!eg || !eg.short || !eg.long) return '';
                 var ev = p5EvalEntryStatus(eg, lpx, m15t.dir) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
                 var pri = eg.primary || "BOTH";
-                var counterShortTag = isSwingTf ? "逆4h慎空" : "逆1h慎空";
+                var counterShortTag = isSwingTf ? "逆4h禁空" : "逆1h慎空";
+                var neutralShortTag = isSwingTf ? "4h未转空" : "空参考";
                 var counterLongTag = isSwingTf ? "逆4h慎接" : "逆1h慎接";
                 var mkShort = function (isPri) {
-                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">空参考</span>');
+                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">' + neutralShortTag + '</span>');
                   return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
                     '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
                     '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
