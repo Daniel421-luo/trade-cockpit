@@ -205,6 +205,28 @@
     .pill-down { background-color: var(--down-soft); color: var(--down); }
     .pill-gold { background-color: var(--gold-soft); color: var(--gold); }
     .pill-accent { background-color: var(--accent-soft); color: var(--accent-text); }
+    .pill-closed { background-color: var(--surface-input); color: var(--ink-muted); border: 1px solid var(--border); }
+
+    .mkt-bar {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-input);
+      color: var(--ink-secondary);
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-wrap: break-word;
+    }
+
+    .mkt-bar-closed {
+      border-color: var(--gold);
+      background-color: var(--gold-soft);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .eg-closed { opacity: 0.55; }
 
     .ok-txt { color: var(--green); }
     .bad-txt { color: var(--red); }
@@ -626,7 +648,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.1.2</span>
+        <span id="pill-ver" class="pill">v9.2.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -758,12 +780,332 @@
         var h = Number(p.hour) % 24;
         return { date: p.year + "-" + p.month + "-" + p.day, wd: p.weekday, hm: h * 60 + Number(p.minute) };
       }
+      // ───────── 2026-2027 全球四市场精准交易日历与休市风控引擎 ─────────
+      var MKT_CAL_2026_2027 = {
+        US: {
+          holidays: {
+            "2026-01-01": "元旦", "2026-01-19": "马丁路德金日", "2026-02-16": "总统日",
+            "2026-04-03": "耶稣受难日", "2026-05-25": "阵亡将士纪念日", "2026-06-19": "六月节",
+            "2026-07-03": "独立日调休", "2026-09-07": "劳工节", "2026-11-26": "感恩节",
+            "2026-12-25": "圣诞节",
+            "2027-01-01": "元旦", "2027-01-18": "马丁路德金日", "2027-02-15": "总统日",
+            "2027-03-26": "耶稣受难日", "2027-05-31": "阵亡将士纪念日", "2027-06-18": "六月节调休",
+            "2027-07-05": "独立日调休", "2027-09-06": "劳工节", "2027-11-25": "感恩节",
+            "2027-12-24": "圣诞节调休"
+          },
+          early_closes: {
+            "2026-11-27": { name: "感恩节次日(黑五)", close_local: "13:00", post_close_local: "17:00" },
+            "2026-12-24": { name: "平安夜", close_local: "13:00", post_close_local: "17:00" },
+            "2027-11-26": { name: "感恩节次日(黑五)", close_local: "13:00", post_close_local: "17:00" }
+          }
+        },
+        KRX: {
+          holidays: {
+            "2026-01-01": "元旦", "2026-02-16": "韩国春节", "2026-02-17": "韩国春节", "2026-02-18": "韩国春节",
+            "2026-03-02": "三一节调休", "2026-05-01": "劳动节", "2026-05-05": "儿童节", "2026-05-25": "佛诞节调休",
+            "2026-06-03": "地方选举日", "2026-07-17": "制宪节", "2026-09-24": "中秋节", "2026-09-25": "中秋节",
+            "2026-10-09": "韩文节", "2026-12-25": "圣诞节", "2026-12-31": "韩股年终休市",
+            "2027-01-01": "元旦", "2027-02-08": "韩国春节", "2027-02-09": "韩国春节调休", "2027-03-01": "三一节",
+            "2027-05-03": "劳动节调休", "2027-05-05": "儿童节", "2027-05-13": "佛诞节", "2027-07-19": "制宪节调休",
+            "2027-08-16": "光复节调休", "2027-09-14": "中秋节", "2027-09-15": "中秋节", "2027-09-16": "中秋节",
+            "2027-10-04": "开天节调休", "2027-10-11": "韩文节调休", "2027-12-27": "圣诞节调休", "2027-12-31": "韩股年终休市"
+          },
+          delayed_opens: {
+            "2027-01-04": { name: "2027首个交易日延迟开盘", open_local: "10:00", close_local: "15:30" }
+          }
+        },
+        COMEX: {
+          full_holidays: {
+            "2026-01-01": "元旦", "2026-04-03": "耶稣受难日", "2026-12-25": "圣诞节",
+            "2027-01-01": "元旦", "2027-03-26": "耶稣受难日", "2027-12-24": "圣诞节调休"
+          },
+          early_closes: {
+            "2026-12-24": { name: "平安夜(无夜盘)", halt_local: "12:45", no_reopen: true },
+            "2026-12-31": { name: "跨年夜(无夜盘)", halt_local: "16:00", no_reopen: true },
+            "2027-01-18": { name: "马丁路德金日(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-02-15": { name: "总统日(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-05-31": { name: "阵亡将士日(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-06-21": { name: "六月节(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-07-05": { name: "独立日调休(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-09-06": { name: "劳工节(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-11-25": { name: "感恩节(提前停盘)", halt_local: "13:30", no_reopen: false },
+            "2027-11-26": { name: "感恩节次日(黑五提前收盘)", halt_local: "12:45", no_reopen: true },
+            "2027-12-23": { name: "圣诞节前夕(无夜盘)", halt_local: "16:00", no_reopen: true },
+            "2027-12-31": { name: "跨年夜(无夜盘)", halt_local: "16:00", no_reopen: true }
+          }
+        }
+      };
+
+      function mktTzParts(tz, dateObj) {
+        var d = dateObj || new Date();
+        var f = new Intl.DateTimeFormat("en-US", {
+          timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+          weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false
+        });
+        var p = {};
+        f.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+        var h = Number(p.hour); if (h === 24) h = 0;
+        var m = Number(p.minute);
+        var wdMap = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+        return {
+          ymd: p.year + "-" + p.month + "-" + p.day,
+          year: Number(p.year), month: Number(p.month), day: Number(p.day),
+          wd: wdMap[p.weekday] != null ? wdMap[p.weekday] : 0,
+          h: h, m: m, hm: h * 60 + m
+        };
+      }
+
+      function mktAddDays(ymd, delta) {
+        var sp = ymd.split("-");
+        var dt = new Date(Date.UTC(Number(sp[0]), Number(sp[1]) - 1, Number(sp[2]) + delta, 12, 0, 0));
+        return dt.toISOString().slice(0, 10);
+      }
+
+      function mktYmdWd(ymd) {
+        var sp = ymd.split("-");
+        var w = new Date(Date.UTC(Number(sp[0]), Number(sp[1]) - 1, Number(sp[2]), 12, 0, 0)).getUTCDay();
+        return (w + 6) % 7; // 0=Mon..6=Sun
+      }
+
+      function mktParseHm(hmStr) {
+        var sp = String(hmStr).split(":");
+        return Number(sp[0]) * 60 + Number(sp[1]);
+      }
+
+      function mktLocalToUtcMs(ymd, hmStr, tz) {
+        var sp = ymd.split("-"), tm = String(hmStr).split(":");
+        var target = Date.UTC(Number(sp[0]), Number(sp[1]) - 1, Number(sp[2]), Number(tm[0]), Number(tm[1]), 0);
+        var guess = target;
+        for (var k = 0; k < 3; k++) {
+          var pt = mktTzParts(tz, new Date(guess));
+          var got = Date.UTC(pt.year, pt.month - 1, pt.day, pt.h, pt.m, 0);
+          var diff = target - got;
+          if (diff === 0) break;
+          guess += diff;
+        }
+        return guess;
+      }
+
+      function mktFmtBj(utcMs, refBjYmd) {
+        var b = mktTzParts("Asia/Shanghai", new Date(utcMs));
+        var hhmm = String(b.h).padStart(2, "0") + ":" + String(b.m).padStart(2, "0");
+        if (b.ymd === refBjYmd) return "今日 " + hhmm;
+        if (b.ymd === mktAddDays(refBjYmd, 1)) return "明日 " + hhmm;
+        return b.ymd.slice(5) + " " + hhmm;
+      }
+
+      function mktFmtCd(mins) {
+        if (mins == null || isNaN(mins) || mins < 0) return "--";
+        var m = Math.round(mins);
+        if (m < 60) return Math.max(1, m) + "m";
+        var h = Math.floor(m / 60), r = m % 60;
+        if (h >= 48) return Math.floor(h / 24) + "天" + (h % 24) + "h";
+        return r ? (h + "h" + String(r).padStart(2, "0") + "m") : (h + "h");
+      }
+
+      function mktSymToMarket(sym, cfgMarket) {
+        if (cfgMarket) return String(cfgMarket).toUpperCase();
+        var s = String(sym || "").toUpperCase();
+        if (s.indexOf("BTC") >= 0 || s.indexOf("ETH") >= 0 || s.indexOf("SOL") >= 0) return "CRYPTO";
+        if (s.indexOf("XAU") >= 0 || s.indexOf("XAG") >= 0) return "COMEX";
+        if (s.indexOf("SKHYNIX") >= 0) return "KRX";
+        return "US";
+      }
+
+      function mktIsUsOpenDay(ymd) { return mktYmdWd(ymd) < 5 && !MKT_CAL_2026_2027.US.holidays[ymd]; }
+      function mktNextUsDay(ymd) {
+        var c = mktAddDays(ymd, 1);
+        for (var i = 0; i < 14; i++) { if (mktIsUsOpenDay(c)) return c; c = mktAddDays(c, 1); }
+        return c;
+      }
+      function mktIsKrxOpenDay(ymd) { return mktYmdWd(ymd) < 5 && !MKT_CAL_2026_2027.KRX.holidays[ymd]; }
+      function mktNextKrxDay(ymd) {
+        var c = mktAddDays(ymd, 1);
+        for (var i = 0; i < 14; i++) { if (mktIsKrxOpenDay(c)) return c; c = mktAddDays(c, 1); }
+        return c;
+      }
+
+      function p5EvalMarketStatus(market, nowDate) {
+        var now = nowDate || new Date();
+        var nowMs = now.getTime();
+        var bj = mktTzParts("Asia/Shanghai", now);
+        var m = String(market || "US").toUpperCase();
+
+        if (m === "US") {
+          var et = mktTzParts("America/New_York", now);
+          var janOff = mktLocalToUtcMs(et.year + "-01-15", "12:00", "America/New_York") - Date.UTC(et.year, 0, 15, 12, 0);
+          var curOff = mktLocalToUtcMs(et.ymd, "12:00", "America/New_York") - Date.UTC(et.year, et.month - 1, et.day, 12, 0);
+          var isDst = curOff !== janOff;
+          var tzLbl = isDst ? "EDT (夏令)" : "EST (冬令)";
+          var hrsBj = isDst ? "夜盘 08:00-16:00 · 盘前 16:00-21:30 · 常规 21:30-04:00" : "夜盘 09:00-17:00 · 盘前 17:00-22:30 · 常规 22:30-05:00";
+          var todayOpen = mktIsUsOpenDay(et.ymd);
+          var tom = mktAddDays(et.ymd, 1);
+          var tomOpen = mktIsUsOpenDay(tom);
+          var holToday = MKT_CAL_2026_2027.US.holidays[et.ymd] || "";
+          var holTom = MKT_CAL_2026_2027.US.holidays[tom] || "";
+          var early = todayOpen ? (MKT_CAL_2026_2027.US.early_closes[et.ymd] || null) : null;
+          var rthCloseStr = early ? early.close_local : "16:00";
+          var postCloseStr = early ? early.post_close_local : "20:00";
+          var rthCloseHm = mktParseHm(rthCloseStr), postCloseHm = mktParseHm(postCloseStr);
+          var nxtD = (todayOpen && et.hm < 240) ? et.ymd : mktNextUsDay(et.ymd);
+          var nxtAtsMs = mktLocalToUtcMs(mktAddDays(nxtD, -1), "20:00", "America/New_York");
+          var nxtPreMs = mktLocalToUtcMs(nxtD, "04:00", "America/New_York");
+          var nxtRthMs = mktLocalToUtcMs(nxtD, "09:30", "America/New_York");
+
+          if (todayOpen) {
+            var rthCloseMs = mktLocalToUtcMs(et.ymd, rthCloseStr, "America/New_York");
+            var rthOpenMs = mktLocalToUtcMs(et.ymd, "09:30", "America/New_York");
+            var preOpenMs = mktLocalToUtcMs(et.ymd, "04:00", "America/New_York");
+            if (et.hm < 240) {
+              var cd0 = (preOpenMs - nowMs) / 60000;
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "OVERNIGHT", market_closed: false, in_session: false, in_entry_window: false, is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: "美股夜盘" + (early ? "·半日市" : ""), tone: "muted", status_text: "美股夜盘 · 盘前 " + mktFmtBj(preOpenMs, bj.ymd) + " / 常规 " + mktFmtBj(rthOpenMs, bj.ymd), hours_bj: hrsBj, next_event_label: "距盘前", next_event_bj: mktFmtBj(preOpenMs, bj.ymd), countdown_text: mktFmtCd(cd0), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+            if (et.hm < 570) {
+              var cd1 = (rthOpenMs - nowMs) / 60000;
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "PRE", market_closed: false, in_session: true, in_entry_window: bj.hm <= 23 * 60, is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: "美股盘前" + (early ? "·半日市" : ""), tone: early ? "warn" : "live", status_text: "美股盘前活跃窗 · 常规 " + mktFmtBj(rthOpenMs, bj.ymd) + " 开盘" + (early ? ("（" + early.name + "提前" + mktFmtBj(rthCloseMs, bj.ymd) + "收盘）") : ""), hours_bj: hrsBj, next_event_label: "常规开盘", next_event_bj: mktFmtBj(rthOpenMs, bj.ymd), countdown_text: mktFmtCd(cd1), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+            if (et.hm < rthCloseHm) {
+              var cd2 = (rthCloseMs - nowMs) / 60000;
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: early ? "EARLY_RTH" : "RTH", market_closed: false, in_session: true, in_entry_window: (bj.hm >= 16 * 60 && bj.hm <= 23 * 60), is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: early ? "半日市盘中" : "美股盘中", tone: early ? "warn" : "live", status_text: (early ? ("美股半日市盘中（" + early.name + "）") : "美股常规盘中") + " · 收盘 " + mktFmtBj(rthCloseMs, bj.ymd), hours_bj: hrsBj, next_event_label: "常规收盘", next_event_bj: mktFmtBj(rthCloseMs, bj.ymd), countdown_text: mktFmtCd(cd2), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+            if (et.hm < postCloseHm && !tomOpen) {
+              var cd3 = (nxtAtsMs - nowMs) / 60000;
+              var rsn3 = holTom ? (holTom + "休市前夕") : "周末休市前夕";
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "PRE_HOLIDAY_POST", market_closed: true, in_session: false, in_entry_window: false, is_early_close: !!early, is_holiday: !!holTom, holiday_name: holTom || (early ? early.name : ""), badge: "休市·禁开", tone: "closed", status_text: "常规已收（" + rsn3 + "盘后尾声·禁开新单）· 下次夜盘 " + mktFmtBj(nxtAtsMs, bj.ymd) + " / 盘前 " + mktFmtBj(nxtPreMs, bj.ymd), hours_bj: hrsBj, next_event_label: "下次开盘", next_event_bj: mktFmtBj(nxtAtsMs, bj.ymd), countdown_text: mktFmtCd(cd3), rth_open_bj: mktFmtBj(nxtRthMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+            if (et.hm < postCloseHm) {
+              var cd4 = (nxtPreMs - nowMs) / 60000;
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "POST", market_closed: false, in_session: false, in_entry_window: false, is_early_close: !!early, is_holiday: false, holiday_name: "", badge: "美股盘后", tone: "muted", status_text: "美股盘后（流动性降）· 下次盘前 " + mktFmtBj(nxtPreMs, bj.ymd), hours_bj: hrsBj, next_event_label: "下次盘前", next_event_bj: mktFmtBj(nxtPreMs, bj.ymd), countdown_text: mktFmtCd(cd4), rth_open_bj: mktFmtBj(nxtRthMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+            if (tomOpen) {
+              var cd5 = (nxtPreMs - nowMs) / 60000;
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "OVERNIGHT", market_closed: false, in_session: false, in_entry_window: false, is_early_close: false, is_holiday: false, holiday_name: "", badge: "美股夜盘", tone: "muted", status_text: "美股夜盘 · 盘前 " + mktFmtBj(nxtPreMs, bj.ymd) + " / 常规 " + mktFmtBj(nxtRthMs, bj.ymd), hours_bj: hrsBj, next_event_label: "下次盘前", next_event_bj: mktFmtBj(nxtPreMs, bj.ymd), countdown_text: mktFmtCd(cd5), rth_open_bj: mktFmtBj(nxtRthMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+            }
+          }
+          if (!todayOpen && et.hm >= 1200 && tomOpen) {
+            var cd6 = (nxtPreMs - nowMs) / 60000;
+            return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "OVERNIGHT", market_closed: false, in_session: false, in_entry_window: false, is_early_close: !!MKT_CAL_2026_2027.US.early_closes[tom], is_holiday: false, holiday_name: "", badge: "美股夜盘", tone: "muted", status_text: "美股夜盘已重开 · 盘前 " + mktFmtBj(nxtPreMs, bj.ymd) + " / 常规 " + mktFmtBj(nxtRthMs, bj.ymd), hours_bj: hrsBj, next_event_label: "下次盘前", next_event_bj: mktFmtBj(nxtPreMs, bj.ymd), countdown_text: mktFmtCd(cd6), rth_open_bj: mktFmtBj(nxtRthMs, bj.ymd), rth_close_bj: "--" };
+          }
+          var cdC = (nxtAtsMs - nowMs) / 60000;
+          var rsnC = holToday ? (holToday + "休市") : (holTom && todayOpen ? (holTom + "休市") : "周末休市");
+          return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "CLOSED", market_closed: true, in_session: false, in_entry_window: false, is_early_close: false, is_holiday: !!(holToday || (todayOpen && holTom)), holiday_name: holToday || holTom || "", badge: "休市·禁开", tone: "closed", status_text: rsnC + "（底层无现货·4H均线滞后失真）· 下次夜盘 " + mktFmtBj(nxtAtsMs, bj.ymd) + " / 盘前 " + mktFmtBj(nxtPreMs, bj.ymd) + " / 常规 " + mktFmtBj(nxtRthMs, bj.ymd), hours_bj: hrsBj, next_event_label: "下次开盘", next_event_bj: mktFmtBj(nxtAtsMs, bj.ymd), countdown_text: mktFmtCd(cdC), rth_open_bj: mktFmtBj(nxtRthMs, bj.ymd), rth_close_bj: "--" };
+        }
+
+        if (m === "KRX") {
+          var kst = mktTzParts("Asia/Seoul", now);
+          var kOpen = mktIsKrxOpenDay(kst.ymd);
+          var kTom = mktAddDays(kst.ymd, 1);
+          var kTomOpen = mktIsKrxOpenDay(kTom);
+          var kHol = MKT_CAL_2026_2027.KRX.holidays[kst.ymd] || "";
+          var kHolTom = MKT_CAL_2026_2027.KRX.holidays[kTom] || "";
+          var kDel = kOpen ? (MKT_CAL_2026_2027.KRX.delayed_opens[kst.ymd] || null) : null;
+          var kOpenStr = kDel ? kDel.open_local : "09:00";
+          var kOpenHm = mktParseHm(kOpenStr), kCloseHm = 15 * 60 + 30;
+          var kNxtD = (kOpen && kst.hm < kOpenHm) ? kst.ymd : mktNextKrxDay(kst.ymd);
+          var kNxtDel = MKT_CAL_2026_2027.KRX.delayed_opens[kNxtD] || null;
+          var kNxtOpenMs = mktLocalToUtcMs(kNxtD, kNxtDel ? kNxtDel.open_local : "09:00", "Asia/Seoul");
+          var kHrs = "常规 08:00-14:30（无午休 · 活跃窗 08:00-13:30）";
+          if (kOpen && kst.hm >= kOpenHm && kst.hm < kCloseHm) {
+            var kCloseMs = mktLocalToUtcMs(kst.ymd, "15:30", "Asia/Seoul");
+            var inEnt = kst.hm <= 14 * 60 + 30;
+            return { market: "KRX", market_name: "韩股 (KRX)", short_name: "韩股", tz_label: "KST (UTC+9)", phase: "RTH", market_closed: false, in_session: true, in_entry_window: inEnt, is_early_close: false, is_holiday: false, holiday_name: kDel ? kDel.name : "", badge: inEnt ? "KRX盘中" : "临近14:30截断", tone: inEnt ? "live" : "warn", status_text: inEnt ? "KRX盘中活跃窗（收盘 14:30）" : "KRX尾盘 · 临近 14:30 截断线", hours_bj: kHrs, next_event_label: "距收盘", next_event_bj: mktFmtBj(kCloseMs, bj.ymd), countdown_text: mktFmtCd((kCloseMs - nowMs) / 60000) };
+          }
+          var kPrevOpen = mktIsKrxOpenDay(mktAddDays(kst.ymd, -1));
+          if (!kOpen || (kst.hm >= kCloseHm && !kTomOpen) || (kst.hm < kOpenHm && !kPrevOpen)) {
+            var kRsn = kHol ? (kHol + "休市") : ((!kTomOpen && kst.hm >= kCloseHm) ? (kHolTom ? ("明日" + kHolTom + "休市") : "周末休市") : (kOpen ? "开盘前休市" : "周末休市"));
+            return { market: "KRX", market_name: "韩股 (KRX)", short_name: "韩股", tz_label: "KST (UTC+9)", phase: "CLOSED", market_closed: true, in_session: false, in_entry_window: false, is_early_close: false, is_holiday: !!(kHol || kHolTom), holiday_name: kHol || kHolTom || "", badge: "休市·禁开", tone: "closed", status_text: "KRX " + kRsn + "（底层现货休市·禁开新单）· 下次开盘 " + mktFmtBj(kNxtOpenMs, bj.ymd), hours_bj: kHrs, next_event_label: "下次开盘", next_event_bj: mktFmtBj(kNxtOpenMs, bj.ymd), countdown_text: mktFmtCd((kNxtOpenMs - nowMs) / 60000) };
+          }
+          return { market: "KRX", market_name: "韩股 (KRX)", short_name: "韩股", tz_label: "KST (UTC+9)", phase: "OFF_SESSION", market_closed: false, in_session: false, in_entry_window: false, is_early_close: false, is_holiday: false, holiday_name: "", badge: "非韩盘时段", tone: "muted", status_text: "KRX已收盘（跟随美股芯片参考）· 下次开盘 " + mktFmtBj(kNxtOpenMs, bj.ymd), hours_bj: kHrs, next_event_label: "下次开盘", next_event_bj: mktFmtBj(kNxtOpenMs, bj.ymd), countdown_text: mktFmtCd((kNxtOpenMs - nowMs) / 60000) };
+        }
+
+        if (m === "COMEX") {
+          var ct = mktTzParts("America/Chicago", now);
+          var janOffC = mktLocalToUtcMs(ct.year + "-01-15", "12:00", "America/Chicago") - Date.UTC(ct.year, 0, 15, 12, 0);
+          var curOffC = mktLocalToUtcMs(ct.ymd, "12:00", "America/Chicago") - Date.UTC(ct.year, ct.month - 1, ct.day, 12, 0);
+          var isDstC = curOffC !== janOffC;
+          var cHrs = isDstC ? "周一06:00 ~ 周六05:00（每日05:00-06:00维护）" : "周一07:00 ~ 周六06:00（每日06:00-07:00维护）";
+          var fHols = MKT_CAL_2026_2027.COMEX.full_holidays, eCls = MKT_CAL_2026_2027.COMEX.early_closes;
+          var cHol = fHols[ct.ymd] || "", cEar = eCls[ct.ymd] || null, cPrevEar = eCls[mktAddDays(ct.ymd, -1)] || null;
+          var cTom = mktAddDays(ct.ymd, 1);
+          var closedRsn = "", cPhase = "RTH";
+          if (cHol) {
+            if (!(ct.wd <= 3 && ct.hm >= 17 * 60 && !fHols[cTom])) { closedRsn = cHol + "休市"; cPhase = "CLOSED"; }
+          } else if (ct.wd === 5) {
+            closedRsn = "周末休市"; cPhase = "CLOSED";
+          } else if (ct.wd === 6) {
+            if (ct.hm < 17 * 60) { closedRsn = "周末休市"; cPhase = "CLOSED"; }
+            else if (fHols[cTom]) { closedRsn = fHols[cTom] + "休市"; cPhase = "CLOSED"; }
+          } else if (ct.wd === 4) {
+            var fHalt = mktParseHm(cEar ? cEar.halt_local : "16:00");
+            if (ct.hm >= fHalt) { closedRsn = cEar ? (cEar.name + "提前收盘") : "周末休市"; cPhase = "CLOSED"; }
+            else if (cPrevEar && cPrevEar.no_reopen) { closedRsn = cPrevEar.name + "无夜盘休市"; cPhase = "CLOSED"; }
+          } else {
+            var dHalt = mktParseHm(cEar ? cEar.halt_local : "16:00");
+            if (cEar && cEar.no_reopen && ct.hm >= dHalt) { closedRsn = cEar.name + "提前收盘"; cPhase = "CLOSED"; }
+            else if (ct.hm >= dHalt && ct.hm < 17 * 60) { closedRsn = cEar ? (cEar.name + "提前停盘") : "每日维护停盘(1h)"; cPhase = cEar ? "CLOSED" : "MAINTENANCE"; }
+            else if (ct.hm >= 17 * 60 && fHols[cTom]) { closedRsn = fHols[cTom] + "休市"; cPhase = "CLOSED"; }
+          }
+          if (closedRsn) {
+            var nxtCMs = nowMs + 3600000;
+            for (var ci = 0; ci < 14; ci++) {
+              var cdY = mktAddDays(ct.ymd, ci), cwd = mktYmdWd(cdY);
+              if (cwd === 4 || cwd === 5) continue;
+              if (eCls[cdY] && eCls[cdY].no_reopen) continue;
+              if (fHols[mktAddDays(cdY, 1)]) continue;
+              var om = mktLocalToUtcMs(cdY, "17:00", "America/Chicago");
+              if (om > nowMs) { nxtCMs = om; break; }
+            }
+            return { market: "COMEX", market_name: "黄金 (COMEX)", short_name: "黄金", tz_label: isDstC ? "CDT (夏令)" : "CST (冬令)", phase: cPhase, market_closed: true, in_session: false, in_entry_window: false, is_early_close: !!cEar, is_holiday: !!(cHol || cEar), holiday_name: cHol || (cEar ? cEar.name : ""), badge: cPhase === "MAINTENANCE" ? "维护停盘" : "休市·禁开", tone: "closed", status_text: "COMEX黄金 " + closedRsn + " · 下次开盘 " + mktFmtBj(nxtCMs, bj.ymd), hours_bj: cHrs, next_event_label: "下次开盘", next_event_bj: mktFmtBj(nxtCMs, bj.ymd), countdown_text: mktFmtCd((nxtCMs - nowMs) / 60000) };
+          }
+          var nxtHaltD = (ct.wd === 6 || ct.hm >= 17 * 60) ? cTom : ct.ymd;
+          var nhEar = eCls[nxtHaltD] || null;
+          var nxtHaltMs = mktLocalToUtcMs(nxtHaltD, nhEar ? nhEar.halt_local : "16:00", "America/Chicago");
+          var cInEnt = bj.hm >= 17 * 60 && bj.hm <= 23 * 60;
+          return { market: "COMEX", market_name: "黄金 (COMEX)", short_name: "黄金", tz_label: isDstC ? "CDT (夏令)" : "CST (冬令)", phase: cEar ? "EARLY_RTH" : "RTH", market_closed: false, in_session: bj.hm >= 17 * 60, in_entry_window: cInEnt, is_early_close: !!cEar, is_holiday: false, holiday_name: cEar ? cEar.name : "", badge: cEar ? "半日市" : (cInEnt ? "晚盘活跃" : "黄金交易中"), tone: cEar ? "warn" : (cInEnt ? "live" : "muted"), status_text: (cEar ? ("COMEX黄金（" + cEar.name + "）") : "COMEX黄金交易中") + " · 下次休盘 " + mktFmtBj(nxtHaltMs, bj.ymd), hours_bj: cHrs, next_event_label: cEar ? "提前收盘" : "下次休盘", next_event_bj: mktFmtBj(nxtHaltMs, bj.ymd), countdown_text: mktFmtCd((nxtHaltMs - nowMs) / 60000) };
+        }
+
+        var usSt = p5EvalMarketStatus("US", now);
+        return { market: "CRYPTO", market_name: "加密 (BTC)", short_name: "加密", tz_label: "24×7 全年无休", phase: "OPEN_24H", market_closed: false, in_session: true, in_entry_window: true, is_early_close: false, is_holiday: false, holiday_name: "", badge: usSt.market_closed ? "24h交易·薄盘" : "24h交易", tone: "live", status_text: usSt.market_closed ? "24h正常交易（美股休市·机构偏薄严守止损）" : "24h正常交易（全年无休 · 晚盘活跃 17:00-23:00）", hours_bj: "7×24h 全年无休（核心波段窗 17:00-23:00）", next_event_label: "休市", next_event_bj: "全年无休", countdown_text: "24h" };
+      }
+
+      function p5UpcomingMarketEvents(daysAhead, nowDate) {
+        var now = nowDate || new Date();
+        var bj = mktTzParts("Asia/Shanghai", now);
+        var wdCn = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+        var out = [];
+        for (var i = 0; i <= (daysAhead || 16); i++) {
+          var ds = mktAddDays(bj.ymd, i), wd = mktYmdWd(ds), items = [];
+          if (MKT_CAL_2026_2027.US.holidays[ds]) items.push("美股全休(" + MKT_CAL_2026_2027.US.holidays[ds] + ")");
+          else if (MKT_CAL_2026_2027.US.early_closes[ds]) {
+            var ue = MKT_CAL_2026_2027.US.early_closes[ds];
+            var uMs = mktLocalToUtcMs(ds, ue.close_local, "America/New_York");
+            items.push("美股半日市(" + ue.name + "·提前至" + mktFmtBj(uMs, "0000-00-00") + "收)");
+          }
+          if (MKT_CAL_2026_2027.KRX.holidays[ds]) items.push("韩股全休(" + MKT_CAL_2026_2027.KRX.holidays[ds] + ")");
+          else if (MKT_CAL_2026_2027.KRX.delayed_opens[ds]) {
+            var kd = MKT_CAL_2026_2027.KRX.delayed_opens[ds];
+            var kMs = mktLocalToUtcMs(ds, kd.open_local, "Asia/Seoul");
+            items.push("韩股延迟(" + mktFmtBj(kMs, "0000-00-00").slice(6) + "开盘)");
+          }
+          if (MKT_CAL_2026_2027.COMEX.full_holidays[ds]) items.push("黄金全休(" + MKT_CAL_2026_2027.COMEX.full_holidays[ds] + ")");
+          else if (MKT_CAL_2026_2027.COMEX.early_closes[ds]) {
+            var ce = MKT_CAL_2026_2027.COMEX.early_closes[ds];
+            var cMs = mktLocalToUtcMs(ds, ce.halt_local, "America/Chicago");
+            items.push("黄金提前休盘(" + ce.name + "·" + mktFmtBj(cMs, "0000-00-00") + "停)");
+          }
+          if (items.length) out.push({ date: ds, summary: ds.slice(5) + "(" + wdCn[wd] + ") " + items.join(" / ") });
+        }
+        return out;
+      }
+
       function etSession() {
-        var e = etParts();
-        if (e.wd === "Sat" || e.wd === "Sun") return "周末休市";
-        if (e.hm >= 240 && e.hm < 570) return "盘前";
-        if (e.hm >= 570 && e.hm < 960) return "盘中";
-        if (e.hm >= 960 && e.hm < 1200) return "盘后";
+        var st = p5EvalMarketStatus("US");
+        if (st.phase === "CLOSED") return st.is_holiday ? ("节假日休市·" + st.holiday_name) : "周末休市";
+        if (st.phase === "PRE_HOLIDAY_POST") return "盘后临休";
+        if (st.phase === "EARLY_RTH") return "半日市盘中";
+        if (st.phase === "RTH") return "盘中";
+        if (st.phase === "PRE") return "盘前";
+        if (st.phase === "POST") return "盘后";
         return "夜盘";
       }
 
@@ -892,7 +1234,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.1.2", "pill");
+        setText("pill-ver", "v9.2.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -1623,7 +1965,10 @@
         return d4 === 1 && d1 === 1 && d15 >= 0;
       }
 
-      function p5ClassifyGrade(tft) {
+      function p5ClassifyGrade(tft, mktSt) {
+        if (mktSt && mktSt.market_closed) {
+          return { grade: "CLOSED", dir: "NONE", label: mktSt.badge || "休市·禁开", pillCls: "pill-closed" };
+        }
         if (!tft || !tft.h4 || !tft.h1 || !tft.m15) {
           return { grade: "C", dir: "NONE", label: "C级·不做", pillCls: "" };
         }
@@ -2102,10 +2447,20 @@
           if (b15[ti].h > hi12) hi12 = b15[ti].h;
           if (b15[ti].l < lo12) lo12 = b15[ti].l;
         }
+        var liveMkt = p5EvalMarketStatus(mktSymToMarket(card.sym, card.market));
+        card.market_status = liveMkt;
+        card.market_closed = !!liveMkt.market_closed;
+        card.session_status = liveMkt.status_text;
+        card.in_session = !!liveMkt.in_session;
+        card.in_entry_window = !!liveMkt.in_entry_window;
         card.live_px = livePx;
         card.chg_session_pct = (sessOpen > 0) ? Math.round((livePx / sessOpen - 1) * 10000) / 100 : card.chg_session_pct;
         card.tf_trends = { mode: "4H_1H_15M", h4: h4Obj, h1: h1Obj, m15: m15Obj, alignment: al };
-        card.grade_info = p5ClassifyGrade(card.tf_trends);
+        card.grade_info = p5ClassifyGrade(card.tf_trends, liveMkt);
+        if (liveMkt.market_closed) {
+          card.signal_state = "MARKET_CLOSED";
+          card.ticket = null;
+        }
         card.trend_view = card.trend_view || {};
         card.trend_view.bias = h4Obj.bias;
         card.trend_view.bias_label = al.label;
@@ -2913,7 +3268,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.1.2): perp500").then(function (ud) {
+        }, "sync(mobile v9.2.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3059,6 +3414,39 @@
         }
         h.push('</section>');
 
+        // 1.5 全球四市场实时开收盘与 2026-2027 节假日风控面板
+        var mUs = p5EvalMarketStatus("US"), mKrx = p5EvalMarketStatus("KRX"), mCom = p5EvalMarketStatus("COMEX"), mCry = p5EvalMarketStatus("CRYPTO");
+        var mList = [mUs, mKrx, mCom, mCry];
+        var mClosedCnt = mList.filter(function (x) { return x.market_closed; }).length;
+        var mUpEvents = p5UpcomingMarketEvents(16);
+        var mPillTone = function (x) { return x.market_closed ? "pill-closed" : (x.tone === "warn" ? "pill-gold" : (x.tone === "live" ? "pill-up" : "")); };
+        h.push('<section class="panel" id="p5-market-clock">' +
+          '<div class="panel-head"><h2>全球市场开收盘与休市闸门（北京时间）</h2>' +
+          '<span class="pill ' + (mClosedCnt >= 3 ? "pill-gold" : "pill-accent") + '">' + (mClosedCnt >= 3 ? ("三市休市 · 仅 BTC 可做") : ("实时夏冬令时 · " + esc(mUs.tz_label))) + '</span></div>' +
+          '<div class="cards">' +
+          mList.map(function (m) {
+            return '<div class="card">' +
+              '<div class="row-between"><strong>' + esc(m.market_name) + '</strong><span class="pill ' + mPillTone(m) + '">' + esc(m.badge) + '</span></div>' +
+              '<div class="num" style="margin-top: 6px; font-weight: 600;">' + esc(m.next_event_label) + '：' + esc(m.next_event_bj) + (m.countdown_text && m.countdown_text !== "24h" ? (' <span class="muted">(' + esc(m.countdown_text) + ')</span>') : '') + '</div>' +
+              '<div class="muted" style="margin-top: 4px; font-size: 14px;">' + esc(m.hours_bj) + '</div>' +
+              '</div>';
+          }).join("") +
+          '</div>' +
+          (mUpEvents.length ? ('<div class="banner banner-wait" style="margin-top: 10px;">近期休市/半日市预警：' + mUpEvents.map(function (ev) { return esc(ev.summary); }).join(" ｜ ") + '</div>') : '') +
+          '<details class="fold" style="margin-top: 8px;"><summary>2026–2027 精确开收盘时间表与法定节假日一览</summary>' +
+          '<div class="table-wrap" style="margin-top: 8px;"><table><thead><tr><th>市场</th><th>适用标的</th><th>冬令时（北京时间）</th><th>夏令时（北京时间）</th><th>禁开休市规则</th></tr></thead><tbody>' +
+          '<tr><td><strong>美股 NYSE/Nasdaq</strong></td><td>SNDK / NVDA / TSLA / ANT</td><td>夜盘 09:00 · 盘前 17:00 · 常规 22:30–次日05:00 · 盘后 05:00–09:00</td><td>夜盘 08:00 · 盘前 16:00 · 常规 21:30–次日04:00 · 盘后 04:00–08:00</td><td>周五/节前常规收盘起至下个交易日夜盘重开（09:00/08:00）全锁禁开；半日市提前至 02:00/01:00 收盘</td></tr>' +
+          '<tr><td><strong>韩股 KRX</strong></td><td>SKHYNIX</td><td>盘前 07:30 · 常规 08:00–14:30（无午休 · 活跃窗 08:00–13:30）</td><td>全年固定（韩国无夏令时，恒比北京快1h）</td><td>周五/节前 14:30 收盘起至下个交易日 08:00 开盘全锁禁开；新年首日 09:00 延迟开盘</td></tr>' +
+          '<tr><td><strong>黄金 COMEX</strong></td><td>XAU</td><td>周一 07:00 开盘 ~ 周六 06:00 收盘（周二至五 06:00–07:00 维护1h）</td><td>周一 06:00 开盘 ~ 周六 05:00 收盘（周二至五 05:00–06:00 维护1h）</td><td>周六收盘至周一开盘、圣诞/元旦/受难日全休、平安夜/跨年夜无夜盘期间全锁禁开</td></tr>' +
+          '<tr><td><strong>加密 Crypto</strong></td><td>BTC</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>不休市（美股休市期间标注机构偏薄，正常出 A/B/C 评级）</td></tr>' +
+          '</tbody></table></div>' +
+          '<div class="muted" style="margin-top: 8px; font-size: 14px; line-height: 1.6;">' +
+          '<strong>夏令时切换</strong>：2026年 03-08 ~ 11-01 ｜ 2027年 03-14 ~ 11-07（自动切换，无需手动改表）。<br>' +
+          '<strong>2026年末–2027 美股休市</strong>：12-24平安夜(提前02:00收)、12-25圣诞节、2027-01-01元旦、01-18马丁路德金、02-15总统日、03-26受难日、05-31阵亡将士、06-18六月节调休、07-05独立日调休、09-06劳工节、11-25感恩节、11-26黑五(提前02:00收)、12-24圣诞调休。<br>' +
+          '<strong>2026年末–2027 韩股 KRX 休市</strong>：12-25圣诞节、12-31年终休市、2027-01-01元旦、01-04首日09:00延迟开盘、02-08~09春节、03-01三一节、05-03劳动节调休、05-05儿童节、05-13佛诞节、07-19制宪节调休、08-16光复节调休、09-14~16中秋节、10-04开天节调休、10-11韩文节调休、12-27圣诞调休、12-31年终休市。<br>' +
+          '<strong>2026年末–2027 COMEX 黄金休市</strong>：12-24平安夜(02:45停盘无夜盘)、12-25圣诞全休、12-31跨年(06:00收盘无夜盘)、2027-01-01元旦全休、03-26受难日全休、11-26黑五提前收盘、12-24圣诞全休（美股其他联邦假日均提前至 03:30/02:30 停盘）。' +
+          '</div></details></section>');
+
         var disc = p5.discipline || p5ComputeDiscipline(p5);
         var nextN = disc.day_trades + 1;
         var dPillCls = disc.tier === "STOP" ? "pill-down" : (disc.tier === "A_ONLY" ? "pill-gold" : "pill-up");
@@ -3090,7 +3478,8 @@
           '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
           '3. 平半与过夜：浮盈达 +1R 先平一半推保本，余仓跟 1h EMA20 移动止损；24:00（韩盘 14:30）前未触发平半的单子一律全平不过夜，仅已平半锁利余仓可保本过夜（ANT 浅盘必全清）。<br>' +
           '4. 敞口与标尺：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%；与美股长线独立运行；破 1,000 U 后单笔止损切净值 2.0%，止损标尺维持 0.8×ATR。<br>' +
-          '5. 冻结与抽水：12-19 起冻结 14 天或攒满 40 笔再复盘调参；破 1,000 U 后净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股，永续 2.5 万–3 万 U 封顶并停做浅盘合约。' +
+          '5. 冻结与抽水：12-19 起冻结 14 天或攒满 40 笔再复盘调参；破 1,000 U 后净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股，永续 2.5 万–3 万 U 封顶并停做浅盘合约。<br>' +
+          '6. 休市铁律：周末及美股/韩股/黄金法定节假日底层现货休市期间，系统硬锁「休市·禁开」，4H均线为休市前滞后残留严禁开单；周末仅 BTC 24h 可做。' +
           '</div></details></section>');
 
         // 2. 在手单子实时盯盘与编辑区
@@ -3264,20 +3653,26 @@
               ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· ' + fmt(slg.base_margin_u || 100, 0) + 'U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
               : '';
 
-            var gInfo = isSwingTf ? p5ClassifyGrade(tft) : null;
+            var cardMkt = p5EvalMarketStatus(mktSymToMarket(c.sym, c.market));
+            var isMktClosed = !!cardMkt.market_closed;
+            var gInfo = isSwingTf ? p5ClassifyGrade(tft, cardMkt) : null;
             var gradePillHtml = gInfo ? (' <span class="pill ' + gInfo.pillCls + '" data-p5-grade="' + esc(gInfo.grade) + '">' + esc(gInfo.label) + '</span>') : '';
+            var mktStatusBarHtml = isMktClosed
+              ? ('<div class="mkt-bar mkt-bar-closed" data-p5-closed="1">休市禁开 · ' + clean(cardMkt.status_text) + '</div>')
+              : ('<div class="mkt-bar">' + esc(cardMkt.badge) + ' · ' + esc(cardMkt.next_event_label) + ' ' + esc(cardMkt.next_event_bj) + (cardMkt.countdown_text && cardMkt.countdown_text !== "24h" ? ('（剩 ' + esc(cardMkt.countdown_text) + '）') : '') + ' · <span class="muted">' + esc(cardMkt.hours_bj) + '</span></div>');
 
             h.push('<div class="card">' +
               '<div class="row-between">' +
               '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong>' +
               gradePillHtml + ' ' +
-              '<span class="pill ' + alPillCls + '">' + clean(al.score || biasArrow) + '</span></div>' +
+              '<span class="pill ' + (isMktClosed ? "pill-closed" : alPillCls) + '">' + (isMktClosed ? "休市滞后参考" : clean(al.score || biasArrow)) + '</span></div>' +
               '<div class="row">' +
               '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
               '<span class="num ' + ((c.chg_session_pct || 0) >= 0 ? "up" : "down") + '">' + (c.chg_session_pct != null ? fmtS(c.chg_session_pct, 2) + "%" : "--") + '</span>' +
               '<a class="btn" href="https://www.binance.com/zh-CN/futures/' + esc(c.sym) + '" target="_blank" rel="noopener">币安图 ↗</a>' +
               '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送" : "静音") + '</button>' +
               '</div></div>' +
+              mktStatusBarHtml +
               (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
               '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近12小时价格轨迹与15m EMA20走势图"></canvas></div>' +
               '<div class="gauge-box">' +
@@ -3306,24 +3701,24 @@
                 var neutralShortTag = isSwingTf ? "4h未转空" : "空参考";
                 var counterLongTag = isSwingTf ? "逆4h慎接" : "逆1h慎接";
                 var mkShort = function (isPri) {
-                  var tag = pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">' + neutralShortTag + '</span>');
-                  return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
+                  var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">' + neutralShortTag + '</span>'));
+                  return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
                     '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
                     '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + clean(ev.sText) + '</span><span>锚点：' + clean(eg.short.anchor || "1h EMA20/VWAP") + '</span></div></div>';
+                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + (isMktClosed ? "底层休市·禁止开空" : clean(ev.sText)) + '</span><span>锚点：' + clean(eg.short.anchor || "1h EMA20/VWAP") + '</span></div></div>';
                 };
                 var mkLong = function (isPri) {
-                  var tag = pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">' + counterLongTag + '</span>' : '<span class="pill">多参考</span>');
-                  return '<div class="eg-row ' + (isPri ? "eg-pri" : "eg-sec") + '">' +
+                  var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">' + counterLongTag + '</span>' : '<span class="pill">多参考</span>'));
+                  return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
                     '<div class="eg-head"><span class="eg-title up">▲ 做多回调区 ' + tag + '</span>' +
                     '<span class="eg-px num">$' + fmt(eg.long.lo, dec) + ' ~ $' + fmt(eg.long.hi, dec) + ' <span class="muted">(-' + fmt(eg.long.pct_lo, 2) + '%~-' + fmt(eg.long.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + clean(ev.lText) + '</span><span>锚点：' + clean(eg.long.anchor || "1h EMA20/VWAP") + '</span></div></div>';
+                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + (isMktClosed ? "底层休市·禁止开多" : clean(ev.lText)) + '</span><span>锚点：' + clean(eg.long.anchor || "1h EMA20/VWAP") + '</span></div></div>';
                 };
                 var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
-                return '<div class="eg-box">' + rowsHtml + '</div>';
+                return '<div class="eg-box' + (isMktClosed ? " eg-closed" : "") + '">' + rowsHtml + '</div>';
               })() +
               slRulerHtml +
-              (!isStale && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
+              (!isStale && !isMktClosed && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
                 var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
                 var showEp = inZone ? lpx : tk.entry_price;
                 var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
