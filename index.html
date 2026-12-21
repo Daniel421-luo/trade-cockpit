@@ -2950,7 +2950,7 @@
         });
         Object.keys(revMap).forEach(ensureDay);
         ensureDay(todayStr);
-        var days = Object.keys(byDay).sort().reverse().slice(0, 14).map(function (d) {
+        var days = Object.keys(byDay).sort().reverse().slice(0, 90).map(function (d) {
           var g = byDay[d];
           var dw = g.closed.filter(function (x) { return Number(x.net_pnl_u || 0) > 0; });
           var dnet = Math.round(g.closed.reduce(function (a, x) { return a + Number(x.net_pnl_u || 0); }, 0) * 100) / 100;
@@ -3960,7 +3960,7 @@
           '<div class="field"><label for="p5r-sum">今日做了什么 / 得失总结</label><input id="p5r-sum" class="input" value="' + esc(todayRev.summary || "") + '" placeholder="如：海力士看对了偏空但没挂上，晚盘按计划止损"></div>' +
           '<div class="field"><label for="p5r-plan">明天最关键 1 条改进</label><input id="p5r-plan" class="input" value="' + esc(todayRev.next_plan || "") + '" placeholder="如：开仓同时必须在币安挂好止损"></div>' +
           '</div><div class="row"><button type="submit" class="btn btn-primary">保存每日复盘</button><span id="p5r-msg" class="muted"></span></div></form>' +
-          (daysList.length ? '<div class="list-rows" style="margin-top: 12px;">' + daysList.slice(0, 7).map(function (d) {
+          (daysList.length ? '<div class="list-rows" style="margin-top: 12px;">' + daysList.slice(0, 90).map(function (d) {
             var rv = d.review || {};
             return '<div><span class="row-text"><strong>' + esc(d.date) + '</strong> | 平仓 ' + d.closed_cnt + ' 笔 | 净 ' + fmtS(d.net_pnl_u, 2) + 'U' +
               (rv.mood_tag ? (' · [' + clean(rv.mood_tag) + ']') : '') +
@@ -3973,7 +3973,7 @@
         h.push('<details class="panel fold-panel" data-p5-drawer="closed"' + (p5OpenDrawers.closed ? " open" : "") + '>' +
           '<summary><span class="row"><span>全部已平仓流水明细</span><span class="muted num" style="font-weight: 400; font-size: 14px;">' + closed.length + ' 笔 · 胜率 ' + fmt(cs.win_rate || 0, 1) + '% · PF ' + fmt(cs.pf || 0, 2) + ' · 净 ' + fmtS(netPnl, 2) + ' U</span></span></summary>' +
           '<div class="list-rows" style="margin-top: 8px;">' +
-          (closed.length ? closed.slice(0, 40).map(function (t) {
+          (closed.length ? closed.slice(0, 150).map(function (t) {
             var fl = (t.flags || []).map(function (x) { return '<span class="pill pill-gold">' + clean(x) + '</span>'; }).join(" ");
             var cpTag = (t.close_pct && Number(t.close_pct) < 100) ? ('<span class="pill pill-accent">减仓' + esc(t.close_pct) + '%</span> ') : '';
             var tNot = Number(t.notional_u || (Number(t.qty || 0) * Number(t.entry_price || 0)));
