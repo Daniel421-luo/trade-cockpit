@@ -616,6 +616,138 @@
     .tf-v { font-size: 15px; font-weight: 700; margin-top: 2px; overflow-wrap: break-word; }
     .tf-s { font-size: 12px; color: var(--ink-secondary); margin-top: 2px; }
 
+    /* v9.3.0 趋势优先 + 手机横滑轨道 + 次要面板折叠抽屉 */
+    .p5-kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      background-color: var(--surface-elevated);
+      border: 1px solid var(--border);
+      font-size: 15px;
+    }
+    .p5-kpi-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .p5-jump-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px 0 8px;
+      margin-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .p5-jump-strip::-webkit-scrollbar { display: none; }
+    .p5-jump-pill {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-input);
+      color: var(--ink-secondary);
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .p5-jump-pill.is-active {
+      border-color: var(--accent-text);
+      background-color: var(--accent-soft);
+      color: var(--ink);
+    }
+    .p5-jump-tag {
+      font-size: 12px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background-color: var(--surface-elevated);
+      color: var(--ink-muted);
+    }
+    .p5-jump-tag.up { background-color: var(--up-soft); color: var(--up); }
+    .p5-jump-tag.down { background-color: var(--down-soft); color: var(--down); }
+    .p5-jump-tag.gold { background-color: var(--gold-soft); color: var(--gold); }
+    .swipe-track {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .swipe-slide {
+      flex: 0 0 calc(50% - 6px);
+      scroll-snap-align: start;
+      min-width: 0;
+    }
+    .swipe-slide-1 {
+      flex: 0 0 100%;
+      scroll-snap-align: start;
+      min-width: 0;
+    }
+    .swipe-grid-mode {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      overflow-x: visible;
+      scroll-snap-type: none;
+    }
+    .swipe-grid-mode > .swipe-slide {
+      flex: none;
+      width: auto;
+    }
+    .swipe-nav-btn {
+      min-height: 36px;
+      min-width: 36px;
+      padding: 4px 12px;
+      font-size: 15px;
+    }
+    .fold-panel > summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 44px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .fold-panel > summary::-webkit-details-marker { display: none; }
+    .fold-panel > summary::after {
+      content: "展开 ▾";
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-left: auto;
+    }
+    .fold-panel[open] > summary::after { content: "收起 ▴"; }
+    .fold-panel[open] > summary {
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .fold-panel-stop { border-color: var(--red); }
+    @media (max-width: 900px) {
+      .swipe-slide { flex: 0 0 92%; }
+      .swipe-grid-mode { grid-template-columns: minmax(0, 1fr); }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -648,7 +780,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.2.0</span>
+        <span id="pill-ver" class="pill">v9.3.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -706,6 +838,10 @@
       var p5TopForm = null;
       var p5PrefillSym = "SNDKUSDT";
       var p5RevMood = "按纪律执行";
+      var p5ActiveTrendSym = null;
+      var p5ActivePosId = null;
+      var p5TrendGridMode = false;
+      var p5OpenDrawers = { stats: false, disc: false, clock: false, review: false, closed: false };
       var ratchetConfirming = false;
 
       function extractToken(raw) {
@@ -1234,7 +1370,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.2.0", "pill");
+        setText("pill-ver", "v9.3.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2224,7 +2360,7 @@
             }
             if (vw > 0) setText("p5-lvw-" + c.sym, fmtS((lpx / vw - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= vw ? "up" : "down"));
             if (e20_ref > 0) setText("p5-le20-" + c.sym, fmtS((lpx / e20_ref - 1) * 100, 2) + "%", "lvl-s num " + (lpx >= e20_ref ? "up" : "down"));
-            if (c.entry_guide) {
+            if (c.entry_guide && !c.market_closed) {
               var m15Dir = (c.tf_trends && c.tf_trends.m15) ? Number(c.tf_trends.m15.dir || 0) : Number(c.entry_guide.m15_dir || 0);
               var egEval = p5EvalEntryStatus(c.entry_guide, lpx, m15Dir);
               if (egEval) {
@@ -2251,6 +2387,7 @@
           var dec = p.sym === "BTCUSDT" ? 1 : 2;
           setText("p5-pos-px-" + p.id, "$" + fmt(lpx, dec));
           setText("p5-pos-pnl-" + p.id, fmtS(pnl, 2) + " U（" + fmtS(pnlPct, 1) + "%）", "num " + (pnl >= 0 ? "up" : "down"));
+          setText("p5-pos-pill-pnl-" + p.id, fmtS(pnl, 1) + "U", "p5-jump-tag num " + (pnl >= 0 ? "up" : "down"));
           if (osl > 0 && Math.abs(ep - osl) > 1e-6) {
             setText("p5-pos-ur-" + p.id, fmtS(((lpx - ep) * side) / Math.abs(ep - osl), 2) + "R");
           }
@@ -2266,11 +2403,11 @@
           }
         });
         if ($("p5-open-tot")) {
-          setText("p5-open-tot", "在手浮盈 " + fmtS(totPnl, 2) + " U", "num " + (totPnl >= 0 ? "up" : "down"));
+          setText("p5-open-tot", fmtS(totPnl, 2) + " U", "num " + (totPnl >= 0 ? "up" : "down"));
         }
         if ($("p5-eq-live")) {
           var ledEq = Number((p5.ledger && p5.ledger.equity_u != null) ? p5.ledger.equity_u : 500);
-          setText("p5-eq-live", "含浮盈总计 " + fmt(ledEq + totPnl, 2) + " U");
+          setText("p5-eq-live", "含浮盈 " + fmt(ledEq + totPnl, 2) + " U");
         }
         renderHeader(marketView(), (strategyData().regime) || {});
       }
@@ -3268,7 +3405,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.2.0): perp500").then(function (ud) {
+        }, "sync(mobile v9.3.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3351,27 +3488,57 @@
         }
         var h = [];
 
-        // 1. 顶部仪表盘 + 常用快捷入口（趋势参考 + 无限制实盘记账）
-        h.push('<section class="panel hero ' + (led.halted || isStale ? "state-stop" : "state-go") + '">' +
+        // 预计算市场时钟与纪律闸门，便于顶部一句话摘要与折叠抽屉复用
+        var mUs = p5EvalMarketStatus("US"), mKrx = p5EvalMarketStatus("KRX"), mCom = p5EvalMarketStatus("COMEX"), mCry = p5EvalMarketStatus("CRYPTO");
+        var mList = [mUs, mKrx, mCom, mCry];
+        var mClosedCnt = mList.filter(function (x) { return x.market_closed; }).length;
+        var mUpEvents = p5UpcomingMarketEvents(16);
+        var mPillTone = function (x) { return x.market_closed ? "pill-closed" : (x.tone === "warn" ? "pill-gold" : (x.tone === "live" ? "pill-up" : "")); };
+
+        var disc = p5.discipline || p5ComputeDiscipline(p5);
+        var nextN = disc.day_trades + 1;
+        var dPillCls = disc.tier === "STOP" ? "pill-down" : (disc.tier === "A_ONLY" ? "pill-gold" : "pill-up");
+        var dPillTxt = disc.tier === "STOP" ? "今日收工" : (disc.tier === "A_ONLY" ? ("只做A级·第" + nextN + "/6笔") : ("正常·第" + nextN + "笔"));
+        var dBanCls = disc.tier === "STOP" ? "banner-stop" : (disc.tier === "A_ONLY" ? "banner-wait" : "banner-go");
+        var dBanTxt = disc.tier === "STOP"
+          ? ("今日收工：" + clean(disc.stop_reason) + "。第 7 笔以后单笔均赚仅 +4 U、手续费最高，趋势照看不开新仓")
+          : (disc.tier === "A_ONLY"
+            ? ("今日已开 " + disc.day_trades + " 笔 · 第 4–6 笔只做卡片标「A级」的机会：4H+1H 同向且 15M 已企稳")
+            : ("今日已开 " + disc.day_trades + " 笔 · 前 3 笔正常做（4H+1H 同向优先）"));
+        var frz = disc.freeze || { start: "2026-12-19", end: "2027-01-02", day_idx: 0, days: 14, trades: 0, target: 40, done: false };
+        var frzMain = frz.day_idx <= 0 ? "12-19起冻结14天" : (frz.done ? "冻结期满" : ("第" + frz.day_idx + "/14天·" + frz.trades + "/40笔"));
+        var frzSub = frz.done ? "已可按守纪/违规/多空/杠杆复盘调参" : (esc(frz.start.slice(5)) + " ~ " + esc(frz.end.slice(5)) + " 期间不改参数");
+        var lossStopDisp = Number(disc.daily_loss_stop_u || Math.round(Math.max(10, (Number(led.equity_u || 500)) * 0.04) * 10) / 10);
+        var riskBudDisp = Number(disc.risk_budget_u || (Number(led.equity_u || 500) >= 1000 ? Math.round(Number(led.equity_u || 500) * 0.02 * 10) / 10 : 20));
+        var openTotU = Number(p5.total_open_pnl_u || 0);
+
+        // 1. 顶部超精简核心条（一行看完余额/浮盈/今日/纪律状态，不占整屏高度）
+        h.push('<section class="panel" id="p5-top-bar" style="padding: 12px 16px;">' +
           '<div class="row-between">' +
-          '<div style="flex: 1 1 300px; min-width: 0;">' +
-          '<div class="hero-title">永续合约 · 波段雷达 & 实盘复盘本</div>' +
-          '<div class="hero-sub">4H/1H/15M 波段三档 + 防扫止损标尺 · 15m 企稳硬过滤防左侧接刀 · 过期行情自动熔断</div>' +
-          '</div>' +
+          '<div class="row"><strong>永续波段雷达</strong><span class="pill ' + dPillCls + '">' + clean(dPillTxt) + '</span>' +
+          (mClosedCnt >= 3 ? '<span class="pill pill-gold">三市休市·仅BTC</span>' : '') + '</div>' +
           '<div class="row">' +
-          '<button type="button" class="btn btn-primary" id="p5-scan-btn">立即刷新趋势</button>' +
-          '<button type="button" class="btn" id="p5-btn-top-open" aria-pressed="' + (p5TopForm === "open" ? "true" : "false") + '">+ 记在手单子</button>' +
-          '<button type="button" class="btn" id="p5-btn-top-qc" aria-pressed="' + (p5TopForm === "quick_closed" ? "true" : "false") + '">+ 补录已平单</button>' +
-          '<button type="button" class="btn" id="p5-btn-top-eq" aria-pressed="' + (p5TopForm === "equity" ? "true" : "false") + '">校准余额</button>' +
+          '<button type="button" class="btn btn-primary swipe-nav-btn" id="p5-scan-btn">刷新趋势</button>' +
+          '<button type="button" class="btn swipe-nav-btn" id="p5-btn-top-open" aria-pressed="' + (p5TopForm === "open" ? "true" : "false") + '">+ 记单</button>' +
+          '<button type="button" class="btn swipe-nav-btn" id="p5-btn-top-qc" aria-pressed="' + (p5TopForm === "quick_closed" ? "true" : "false") + '">补录</button>' +
+          '<button type="button" class="btn swipe-nav-btn" id="p5-btn-top-eq" aria-pressed="' + (p5TopForm === "equity" ? "true" : "false") + '">校准</button>' +
           '</div></div>' +
+          '<div class="p5-kpi-strip num">' +
+          '<span class="p5-kpi-item"><span class="muted">余额</span><strong>' + fmt(eq, 2) + ' U</strong></span>' +
+          '<span class="p5-kpi-item"><span class="muted">在手</span><strong>' + opens.length + '笔</strong> <span id="p5-open-tot" class="' + (openTotU >= 0 ? "up" : "down") + '">' + fmtS(openTotU, 2) + ' U</span></span>' +
+          '<span class="p5-kpi-item"><span class="muted">今日</span><strong class="' + (todayRow.net_pnl_u >= 0 ? "up" : "down") + '">' + fmtS(todayRow.net_pnl_u, 2) + ' U</strong></span>' +
+          '<span id="p5-eq-live" class="muted" style="font-size: 13px;">含浮盈 ' + fmt(eq + openTotU, 2) + ' U</span>' +
+          '<span class="' + (isStale ? "bad-txt" : "ok-txt") + '" style="font-size: 13px; margin-left: auto;">' + (isStale ? ('已过期' + Math.round(ageMin) + 'm') : ('实时 ' + esc((p5.updated_bj || "--").slice(11)))) + '</span>' +
+          '</div>' +
+          (disc.tier === "STOP" ? ('<div class="banner banner-stop" style="margin-top: 8px; padding: 8px 12px; font-size: 14px;">今日收工：' + clean(disc.stop_reason) + ' · 趋势照看不开新仓</div>') : '') +
           staleBanner +
-          '<div id="p5-msg" class="muted" style="margin-top: 6px;"></div>' +
-          '<div class="cards" style="margin-top: 10px;">' +
-          '<div class="card"><div class="kv-label">币安钱包余额（基准 ' + fmt(initEq, 0) + 'U）</div><div class="kv-val num">' + fmt(eq, 2) + ' U</div><div class="num ' + (netPnl >= 0 ? "up" : "down") + '">累计 ' + fmtS(netPnl, 2) + ' U（' + fmtS((netPnl / Math.max(1, initEq)) * 100, 1) + '%）</div><div id="p5-eq-live" class="muted num">含浮盈总计 ' + fmt(eq + Number(p5.total_open_pnl_u || 0), 2) + ' U</div></div>' +
-          '<div class="card"><div class="kv-label">当前在手单子</div><div class="kv-val num">' + opens.length + ' 笔</div><div id="p5-open-tot" class="num ' + ((p5.total_open_pnl_u || 0) >= 0 ? "up" : "down") + '">在手浮盈 ' + fmtS(p5.total_open_pnl_u || 0, 2) + ' U</div></div>' +
+          '<div id="p5-msg" class="muted" style="margin-top: 4px; font-size: 14px;"></div>' +
+          '<details class="fold" data-p5-drawer="stats" style="margin-top: 6px;"' + (p5OpenDrawers.stats ? " open" : "") + '><summary>账户累计统计（累计 ' + fmtS(netPnl, 2) + ' U / PF ' + fmt(cs.pf || 0, 2) + ' / 胜率 ' + fmt(cs.win_rate || 0, 1) + '%）</summary>' +
+          '<div class="cards" style="margin-top: 8px;">' +
+          '<div class="card"><div class="kv-label">币安钱包余额（基准 ' + fmt(initEq, 0) + 'U）</div><div class="kv-val num">' + fmt(eq, 2) + ' U</div><div class="num ' + (netPnl >= 0 ? "up" : "down") + '">累计 ' + fmtS(netPnl, 2) + ' U（' + fmtS((netPnl / Math.max(1, initEq)) * 100, 1) + '%）</div></div>' +
           '<div class="card"><div class="kv-label">今日战绩（' + esc(todayRow.date || bjToday()) + '）</div><div class="kv-val num ' + (todayRow.net_pnl_u >= 0 ? "up" : "down") + '">' + fmtS(todayRow.net_pnl_u, 2) + ' U</div><div class="muted num">已平 ' + todayRow.closed_cnt + ' 笔 / 今日共 ' + (p5.today_trades || 0) + ' 笔</div></div>' +
-          '<div class="card"><div class="kv-label">累计统计 & 鲜度</div><div class="kv-val num">PF ' + fmt(cs.pf || 0, 2) + '</div><div class="num ' + (isStale ? "bad-txt" : "ok-txt") + '">胜率 ' + fmt(cs.win_rate || 0, 1) + '% | ' + (isStale ? ('已过期 ' + Math.round(ageMin) + '分') : ('实时 ' + esc((p5.updated_bj || "--").slice(11)))) + '</div></div>' +
-          '</div>');
+          '<div class="card"><div class="kv-label">累计战绩 & 手续费</div><div class="kv-val num">PF ' + fmt(cs.pf || 0, 2) + '</div><div class="muted num">胜率 ' + fmt(cs.win_rate || 0, 1) + '% · 累计费 ' + fmt(cs.cum_fee_u || led.cum_fee_u || 0, 2) + ' U</div></div>' +
+          '</div></details>');
 
         if (p5TopForm === "open") {
           h.push('<form id="p5-top-open-form" class="ticket stack">' +
@@ -3414,81 +3581,201 @@
         }
         h.push('</section>');
 
-        // 1.5 全球四市场实时开收盘与 2026-2027 节假日风控面板
-        var mUs = p5EvalMarketStatus("US"), mKrx = p5EvalMarketStatus("KRX"), mCom = p5EvalMarketStatus("COMEX"), mCry = p5EvalMarketStatus("CRYPTO");
-        var mList = [mUs, mKrx, mCom, mCry];
-        var mClosedCnt = mList.filter(function (x) { return x.market_closed; }).length;
-        var mUpEvents = p5UpcomingMarketEvents(16);
-        var mPillTone = function (x) { return x.market_closed ? "pill-closed" : (x.tone === "warn" ? "pill-gold" : (x.tone === "live" ? "pill-up" : "")); };
-        h.push('<section class="panel" id="p5-market-clock">' +
-          '<div class="panel-head"><h2>全球市场开收盘与休市闸门（北京时间）</h2>' +
-          '<span class="pill ' + (mClosedCnt >= 3 ? "pill-gold" : "pill-accent") + '">' + (mClosedCnt >= 3 ? ("三市休市 · 仅 BTC 可做") : ("实时夏冬令时 · " + esc(mUs.tz_label))) + '</span></div>' +
-          '<div class="cards">' +
-          mList.map(function (m) {
-            return '<div class="card">' +
-              '<div class="row-between"><strong>' + esc(m.market_name) + '</strong><span class="pill ' + mPillTone(m) + '">' + esc(m.badge) + '</span></div>' +
-              '<div class="num" style="margin-top: 6px; font-weight: 600;">' + esc(m.next_event_label) + '：' + esc(m.next_event_bj) + (m.countdown_text && m.countdown_text !== "24h" ? (' <span class="muted">(' + esc(m.countdown_text) + ')</span>') : '') + '</div>' +
-              '<div class="muted" style="margin-top: 4px; font-size: 14px;">' + esc(m.hours_bj) + '</div>' +
-              '</div>';
-          }).join("") +
-          '</div>' +
-          (mUpEvents.length ? ('<div class="banner banner-wait" style="margin-top: 10px;">近期休市/半日市预警：' + mUpEvents.map(function (ev) { return esc(ev.summary); }).join(" ｜ ") + '</div>') : '') +
-          '<details class="fold" style="margin-top: 8px;"><summary>2026–2027 精确开收盘时间表与法定节假日一览</summary>' +
-          '<div class="table-wrap" style="margin-top: 8px;"><table><thead><tr><th>市场</th><th>适用标的</th><th>冬令时（北京时间）</th><th>夏令时（北京时间）</th><th>禁开休市规则</th></tr></thead><tbody>' +
-          '<tr><td><strong>美股 NYSE/Nasdaq</strong></td><td>SNDK / NVDA / TSLA / ANT</td><td>夜盘 09:00 · 盘前 17:00 · 常规 22:30–次日05:00 · 盘后 05:00–09:00</td><td>夜盘 08:00 · 盘前 16:00 · 常规 21:30–次日04:00 · 盘后 04:00–08:00</td><td>周五/节前常规收盘起至下个交易日夜盘重开（09:00/08:00）全锁禁开；半日市提前至 02:00/01:00 收盘</td></tr>' +
-          '<tr><td><strong>韩股 KRX</strong></td><td>SKHYNIX</td><td>盘前 07:30 · 常规 08:00–14:30（无午休 · 活跃窗 08:00–13:30）</td><td>全年固定（韩国无夏令时，恒比北京快1h）</td><td>周五/节前 14:30 收盘起至下个交易日 08:00 开盘全锁禁开；新年首日 09:00 延迟开盘</td></tr>' +
-          '<tr><td><strong>黄金 COMEX</strong></td><td>XAU</td><td>周一 07:00 开盘 ~ 周六 06:00 收盘（周二至五 06:00–07:00 维护1h）</td><td>周一 06:00 开盘 ~ 周六 05:00 收盘（周二至五 05:00–06:00 维护1h）</td><td>周六收盘至周一开盘、圣诞/元旦/受难日全休、平安夜/跨年夜无夜盘期间全锁禁开</td></tr>' +
-          '<tr><td><strong>加密 Crypto</strong></td><td>BTC</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>不休市（美股休市期间标注机构偏薄，正常出 A/B/C 评级）</td></tr>' +
-          '</tbody></table></div>' +
-          '<div class="muted" style="margin-top: 8px; font-size: 14px; line-height: 1.6;">' +
-          '<strong>夏令时切换</strong>：2026年 03-08 ~ 11-01 ｜ 2027年 03-14 ~ 11-07（自动切换，无需手动改表）。<br>' +
-          '<strong>2026年末–2027 美股休市</strong>：12-24平安夜(提前02:00收)、12-25圣诞节、2027-01-01元旦、01-18马丁路德金、02-15总统日、03-26受难日、05-31阵亡将士、06-18六月节调休、07-05独立日调休、09-06劳工节、11-25感恩节、11-26黑五(提前02:00收)、12-24圣诞调休。<br>' +
-          '<strong>2026年末–2027 韩股 KRX 休市</strong>：12-25圣诞节、12-31年终休市、2027-01-01元旦、01-04首日09:00延迟开盘、02-08~09春节、03-01三一节、05-03劳动节调休、05-05儿童节、05-13佛诞节、07-19制宪节调休、08-16光复节调休、09-14~16中秋节、10-04开天节调休、10-11韩文节调休、12-27圣诞调休、12-31年终休市。<br>' +
-          '<strong>2026年末–2027 COMEX 黄金休市</strong>：12-24平安夜(02:45停盘无夜盘)、12-25圣诞全休、12-31跨年(06:00收盘无夜盘)、2027-01-01元旦全休、03-26受难日全休、11-26黑五提前收盘、12-24圣诞全休（美股其他联邦假日均提前至 03:30/02:30 停盘）。' +
-          '</div></details></section>');
+        // 2. 核心主场 #1：7 只标的趋势雷达（首屏即达 · 默认左右滑动 + 顶部快选药丸）
+        var tierRank = { green: 0, yellow: 1, red: 2 };
+        var orderedCards = cards.slice().sort(function (a, b) {
+          var ra = tierRank[a.tier] != null ? tierRank[a.tier] : 9;
+          var rb = tierRank[b.tier] != null ? tierRank[b.tier] : 9;
+          return ra - rb;
+        });
+        if (!p5ActiveTrendSym || !orderedCards.some(function (x) { return x.sym === p5ActiveTrendSym; })) {
+          p5ActiveTrendSym = orderedCards.length ? orderedCards[0].sym : null;
+        }
+        var jumpPillsHtml = orderedCards.map(function (c) {
+          var cm = p5EvalMarketStatus(mktSymToMarket(c.sym, c.market));
+          var gi = (c.tf_trends && c.tf_trends.h4) ? p5ClassifyGrade(c.tf_trends, cm) : { grade: "C", label: "C" };
+          var shortTag = gi.grade === "CLOSED" ? "休" : (gi.grade === "A" ? (gi.dir === "LONG" ? "A多" : "A空") : gi.grade);
+          var tagCls = gi.grade === "A" ? (gi.dir === "LONG" ? "up" : "down") : (gi.grade === "B" ? "gold" : "");
+          var dCls = c.tier === "green" ? "" : (c.tier === "yellow" ? " dot-yellow" : " dot-red");
+          var actCls = p5ActiveTrendSym === c.sym ? " is-active" : "";
+          return '<button type="button" class="p5-jump-pill' + actCls + '" data-p5-jump-sym="' + esc(c.sym) + '">' +
+            '<span class="live-dot' + dCls + '"></span>' + esc(c.key) +
+            '<span class="p5-jump-tag ' + tagCls + '">' + esc(shortTag) + '</span></button>';
+        }).join("");
 
-        var disc = p5.discipline || p5ComputeDiscipline(p5);
-        var nextN = disc.day_trades + 1;
-        var dPillCls = disc.tier === "STOP" ? "pill-down" : (disc.tier === "A_ONLY" ? "pill-gold" : "pill-up");
-        var dPillTxt = disc.tier === "STOP" ? "今日收工" : (disc.tier === "A_ONLY" ? ("只做 A 级 · 第 " + nextN + "/6 笔") : ("正常开仓 · 第 " + nextN + " 笔"));
-        var dBanCls = disc.tier === "STOP" ? "banner-stop" : (disc.tier === "A_ONLY" ? "banner-wait" : "banner-go");
-        var dBanTxt = disc.tier === "STOP"
-          ? ("今日收工：" + clean(disc.stop_reason) + "。第 7 笔以后单笔均赚仅 +4 U、手续费最高，趋势照看不开新仓")
-          : (disc.tier === "A_ONLY"
-            ? ("今日已开 " + disc.day_trades + " 笔 · 第 4–6 笔只做卡片标「A级」的机会：4H+1H 同向且 15M 已企稳")
-            : ("今日已开 " + disc.day_trades + " 笔 · 前 3 笔正常做（4H+1H 同向优先）"));
-        var frz = disc.freeze || { start: "2026-12-19", end: "2027-01-02", day_idx: 0, days: 14, trades: 0, target: 40, done: false };
-        var frzMain = frz.day_idx <= 0 ? "12-19 起冻结 14 天" : (frz.done ? "冻结期满 · 可按分组复盘调参" : ("第 " + frz.day_idx + "/14 天 · " + frz.trades + "/40 笔"));
-        var frzSub = frz.done ? "已可按守纪/违规/多空/杠杆复盘调参" : (esc(frz.start.slice(5)) + " ~ " + esc(frz.end.slice(5)) + " 期间不改参数");
-        var lossStopDisp = Number(disc.daily_loss_stop_u || Math.round(Math.max(10, (Number(led.equity_u || 500)) * 0.04) * 10) / 10);
-        var riskBudDisp = Number(disc.risk_budget_u || (Number(led.equity_u || 500) >= 1000 ? Math.round(Number(led.equity_u || 500) * 0.02 * 10) / 10 : 20));
-        h.push('<section class="panel" id="p5-discipline">' +
-          '<div class="panel-head"><h2>今日纪律闸门</h2><span class="pill ' + dPillCls + '">' + clean(dPillTxt) + '</span></div>' +
-          '<div class="banner ' + dBanCls + '">' + dBanTxt + '</div>' +
-          '<div class="cards" style="margin-top: 8px;">' +
-          '<div class="card"><div class="kv-label">今日已实现</div><div class="kv-val num ' + (disc.day_realized_u > 0 ? "up" : (disc.day_realized_u < 0 ? "down" : "")) + '">' + fmtS(disc.day_realized_u, 2) + ' U</div><div class="muted num">熔断线 −' + fmt(lossStopDisp, 1) + ' U（4.0%）</div></div>' +
-          '<div class="card"><div class="kv-label">同时持仓</div><div class="kv-val num' + (disc.concurrent >= 3 ? " warn-txt" : "") + '">' + esc(disc.concurrent) + ' / 3 笔</div><div class="muted num">AI链 多 ' + esc(disc.ai_long_cnt) + ' / 空 ' + esc(disc.ai_short_cnt) + '（同向 ≤2）</div></div>' +
-          '<div class="card"><div class="kv-label">持仓总风险</div><div class="kv-val num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">' + fmt(disc.open_risk_u, 1) + ' U</div><div class="muted num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">占权益 ' + fmt(disc.open_risk_pct, 1) + '%（上限 6% · 单笔≤' + fmt(riskBudDisp, 1) + 'U）</div></div>' +
-          '<div class="card"><div class="kv-label">参数冻结期</div><div class="kv-val num">' + esc(frzMain) + '</div><div class="muted num">' + frzSub + '</div></div>' +
-          '</div>' +
-          (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已破 1,000 U（超额 ' + fmt(disc.sweep_u, 0) + ' U）：单笔止损已切净值 2.0%（' + fmt(riskBudDisp, 1) + ' U）；净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股</div>') : '') +
-          '<details class="fold" style="margin-top: 8px;"><summary>纪律规则</summary>' +
-          '<div class="muted" style="margin-top: 8px;">' +
-          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日净亏达余额 4.0%（现 −' + fmt(lossStopDisp, 1) + ' U）收工（不设连损笔数停手；A级=主攻，B级=等15m企稳或轻仓短多，C级=分歧/逆4h不做）。<br>' +
-          '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
-          '3. 平半与过夜：浮盈达 +1R 先平一半推保本，余仓跟 1h EMA20 移动止损；24:00（韩盘 14:30）前未触发平半的单子一律全平不过夜，仅已平半锁利余仓可保本过夜（ANT 浅盘必全清）。<br>' +
-          '4. 敞口与标尺：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%；与美股长线独立运行；破 1,000 U 后单笔止损切净值 2.0%，止损标尺维持 0.8×ATR。<br>' +
-          '5. 冻结与抽水：12-19 起冻结 14 天或攒满 40 笔再复盘调参；破 1,000 U 后净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股，永续 2.5 万–3 万 U 封顶并停做浅盘合约。<br>' +
-          '6. 休市铁律：周末及美股/韩股/黄金法定节假日底层现货休市期间，系统硬锁「休市·禁开」，4H均线为休市前滞后残留严禁开单；周末仅 BTC 24h 可做。' +
-          '</div></details></section>');
+        h.push('<section class="panel" id="p5-trend-panel">' +
+          '<div class="panel-head">' +
+          '<div class="row"><h2>趋势雷达（' + orderedCards.length + ' 只）</h2><span class="muted" style="font-size: 13px;">' + (p5TrendGridMode ? "平铺全览" : "左右滑动 / 点上方标的快切") + '</span></div>' +
+          '<div class="row">' +
+          (!p5TrendGridMode ? '<button type="button" class="btn swipe-nav-btn" data-p5-track-step="-1" data-p5-track="p5-trend-track" aria-label="上一张趋势">‹</button><button type="button" class="btn swipe-nav-btn" data-p5-track-step="1" data-p5-track="p5-trend-track" aria-label="下一张趋势">›</button>' : '') +
+          '<button type="button" class="btn swipe-nav-btn" id="p5-toggle-grid" aria-pressed="' + (p5TrendGridMode ? "true" : "false") + '">' + (p5TrendGridMode ? "切回横滑" : "平铺展开") + '</button>' +
+          '</div></div>' +
+          '<div class="p5-jump-strip" id="p5-trend-jumps">' + jumpPillsHtml + '</div>' +
+          '<div class="' + (p5TrendGridMode ? "swipe-grid-mode" : "swipe-track") + '" id="p5-trend-track">');
 
-        // 2. 在手单子实时盯盘与编辑区
-        h.push('<section class="panel"><div class="panel-head"><h2>我的在手单子（实时浮盈 · 随时改止损/平仓结算）</h2>' +
-          '<span class="muted">操作在币安，单子放这里盯浮盈与记复盘</span></div>');
+        orderedCards.forEach(function (c) {
+          var dec = c.sym === "BTCUSDT" ? 1 : 2;
+          var lpx = p5LivePx(c.sym, c.live_px);
+          var tv = c.trend_view || {};
+          var kl = tv.key_levels || {};
+          var mt = c.metrics || {};
+          var tk = c.ticket;
+          var biasArrow = tv.bias === "BULL" ? "▲ 偏多" : (tv.bias === "BEAR" ? "▼ 偏空" : "◆ 震荡");
+          var dotCls = c.tier === "green" ? "" : (c.tier === "yellow" ? " dot-yellow" : " dot-red");
+          var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
+          var vw = Number(kl.vwap || 0), e20_1h = Number(kl.ema20_1h || kl.ema20_15m || 0);
+          var rPos = (sup > 0 && res > sup && lpx > 0) ? Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100)) : Number(mt.range_pos_pct || 50);
+          var dSup = (sup > 0 && lpx > 0) ? ((lpx / sup - 1) * 100) : Number(mt.dist_sup_pct || 0);
+          var dRes = (res > 0 && lpx > 0) ? ((res / lpx - 1) * 100) : Number(mt.dist_res_pct || 0);
+          var dVw = (vw > 0 && lpx > 0) ? ((lpx / vw - 1) * 100) : Number(mt.dist_vwap_pct || 0);
+          var dE20 = (e20_1h > 0 && lpx > 0) ? ((lpx / e20_1h - 1) * 100) : Number(mt.dist_ema20_1h_pct || mt.dist_ema20_15m_pct || 0);
+          var tft = c.tf_trends || {};
+          var isSwingTf = Boolean(tft.h4);
+          var h4t = tft.h4 || null;
+          var h1t = tft.h1 || { dir: (tv.bias === "BULL" ? 1 : (tv.bias === "BEAR" ? -1 : 0)), arrow: (tv.bias === "BULL" ? "▲" : (tv.bias === "BEAR" ? "▼" : "◆")), short_label: (tv.bias === "BULL" ? "偏多" : (tv.bias === "BEAR" ? "偏空" : "震荡")), strength_atr: mt.h1_strength_atr || 0, dev_ema20_pct: mt.dist_ema20_1h_pct || 0 };
+          var m15t = tft.m15 || { dir: ((mt.dist_ema20_15m_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "偏多" : "偏空"), dev_ema20_pct: mt.dist_ema20_15m_pct || 0, vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
+          var m5t = tft.m5 || { dir: ((mt.dist_vwap_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_vwap_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_vwap_pct || 0) >= 0 ? "偏多" : "偏空"), vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
+          var slg = c.sl_guide || null;
+          var al = tft.alignment || { score: biasArrow, label: tv.bias_label || "等待刷新", tone: (tv.bias === "BULL" ? "up" : (tv.bias === "BEAR" ? "down" : "muted")) };
+          var alPillCls = al.tone === "up" ? "pill-up" : (al.tone === "down" ? "pill-down" : (al.tone === "gold" ? "pill-gold" : ""));
+          var isOpening = p5OpenSym === c.sym;
+          var tfStripHtml = isSwingTf
+            ? ('<div class="tf-strip num">' +
+                '<div class="tf-cell"><div class="tf-k">4H 大方向</div><div class="tf-v ' + p5TfToneCls(h4t.dir) + '">' + esc(h4t.arrow) + ' ' + clean(h4t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h4t.strength_atr || 0, 2) + ' A</div></div>' +
+                '<div class="tf-cell"><div class="tf-k">1H 结构趋势</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(h1t.dev_ema20_pct != null ? h1t.dev_ema20_pct : dE20, 2) + '%</div></div>' +
+                '<div class="tf-cell"><div class="tf-k">15M 企稳触发</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">' + clean(m15t.vwap_side || "--") + ' · ' + fmt(m15t.vol_ratio || 1, 2) + '×</div></div>' +
+              '</div>')
+            : ('<div class="tf-strip num">' +
+                '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
+                '<div class="tf-cell"><div class="tf-k">15M 结构趋势</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(m15t.dev_ema20_pct || 0, 2) + '%</div></div>' +
+                '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
+              '</div>');
+          var slRulerHtml = slg
+            ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· ' + fmt(slg.base_margin_u || 100, 0) + 'U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
+            : '';
+
+          var cardMkt = p5EvalMarketStatus(mktSymToMarket(c.sym, c.market));
+          var isMktClosed = !!cardMkt.market_closed;
+          var gInfo = isSwingTf ? p5ClassifyGrade(tft, cardMkt) : null;
+          var gradePillHtml = gInfo ? (' <span class="pill ' + gInfo.pillCls + '" data-p5-grade="' + esc(gInfo.grade) + '">' + esc(gInfo.label) + '</span>') : '';
+          var mktStatusBarHtml = isMktClosed
+            ? ('<div class="mkt-bar mkt-bar-closed" data-p5-closed="1">休市禁开 · ' + clean(cardMkt.status_text) + '</div>')
+            : ('<div class="mkt-bar">' + esc(cardMkt.badge) + ' · ' + esc(cardMkt.next_event_label) + ' ' + esc(cardMkt.next_event_bj) + (cardMkt.countdown_text && cardMkt.countdown_text !== "24h" ? ('（剩 ' + esc(cardMkt.countdown_text) + '）') : '') + '</div>');
+
+          h.push('<div class="card swipe-slide" data-p5-slide-sym="' + esc(c.sym) + '">' +
+            '<div class="row-between">' +
+            '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong>' +
+            gradePillHtml + ' ' +
+            '<span class="pill ' + (isMktClosed ? "pill-closed" : alPillCls) + '">' + (isMktClosed ? "休市滞后参考" : clean(al.score || biasArrow)) + '</span></div>' +
+            '<div class="row">' +
+            '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
+            '<span class="num ' + ((c.chg_session_pct || 0) >= 0 ? "up" : "down") + '">' + (c.chg_session_pct != null ? fmtS(c.chg_session_pct, 2) + "%" : "--") + '</span>' +
+            '<a class="btn" href="https://www.binance.com/zh-CN/futures/' + esc(c.sym) + '" target="_blank" rel="noopener">币安图 ↗</a>' +
+            '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送" : "静音") + '</button>' +
+            '</div></div>' +
+            mktStatusBarHtml +
+            (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
+            '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近12小时价格轨迹与15m EMA20走势图"></canvas></div>' +
+            '<div class="gauge-box">' +
+            '<div class="gauge-labels num">' +
+            '<span class="ok-txt" id="p5-dsup-' + esc(c.sym) + '">撑 $' + fmt(sup, dec) + ' (' + fmtS(dSup, 2) + '%)</span>' +
+            '<strong id="p5-rpos-' + esc(c.sym) + '">区间 ' + fmt(rPos, 0) + '%</strong>' +
+            '<span class="bad-txt" id="p5-dres-' + esc(c.sym) + '">压 $' + fmt(res, dec) + ' (' + fmtS(dRes, 2) + '%)</span>' +
+            '</div>' +
+            '<div class="gauge-track"><div class="gauge-fill" id="p5-gf-' + esc(c.sym) + '" style="transform: scaleX(' + (rPos / 100).toFixed(4) + ');"></div>' +
+            '<div class="gauge-thumb" id="p5-gt-' + esc(c.sym) + '" style="left: ' + rPos.toFixed(1) + '%;"></div></div>' +
+            '</div>' +
+            '<div class="lvl-grid num">' +
+            '<div class="lvl-cell"><div class="lvl-k">关键支撑</div><div class="lvl-v ok-txt">$' + fmt(sup, dec) + '</div><div class="lvl-s ok-txt" id="p5-lsup-' + esc(c.sym) + '">' + fmtS(dSup, 2) + '%</div></div>' +
+            '<div class="lvl-cell"><div class="lvl-k">时段 VWAP</div><div class="lvl-v">$' + fmt(vw, dec) + '</div><div class="lvl-s ' + (dVw >= 0 ? "up" : "down") + '" id="p5-lvw-' + esc(c.sym) + '">' + fmtS(dVw, 2) + '%</div></div>' +
+            '<div class="lvl-cell"><div class="lvl-k">' + (kl.ema20_1h ? '1h EMA20' : '15m EMA20') + '</div><div class="lvl-v">$' + fmt(e20_1h, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
+            '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
+            '</div>' +
+            tfStripHtml +
+            '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
+            (function () {
+              var eg = c.entry_guide;
+              if (!eg || !eg.short || !eg.long) return '';
+              var ev = p5EvalEntryStatus(eg, lpx, m15t.dir) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
+              var pri = eg.primary || "BOTH";
+              var counterShortTag = isSwingTf ? "逆4h禁空" : "逆1h慎空";
+              var neutralShortTag = isSwingTf ? "4h未转空" : "空参考";
+              var counterLongTag = isSwingTf ? "逆4h慎接" : "逆1h慎接";
+              var mkShort = function (isPri) {
+                var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">' + neutralShortTag + '</span>'));
+                return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
+                  '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
+                  '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
+                  '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + (isMktClosed ? "底层休市·禁止开空" : clean(ev.sText)) + '</span><span>锚点：' + clean(eg.short.anchor || "1h EMA20/VWAP") + '</span></div></div>';
+              };
+              var mkLong = function (isPri) {
+                var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">' + counterLongTag + '</span>' : '<span class="pill">多参考</span>'));
+                return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
+                  '<div class="eg-head"><span class="eg-title up">▲ 做多回调区 ' + tag + '</span>' +
+                  '<span class="eg-px num">$' + fmt(eg.long.lo, dec) + ' ~ $' + fmt(eg.long.hi, dec) + ' <span class="muted">(-' + fmt(eg.long.pct_lo, 2) + '%~-' + fmt(eg.long.pct_hi, 2) + '%)</span></span></div>' +
+                  '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + (isMktClosed ? "底层休市·禁止开多" : clean(ev.lText)) + '</span><span>锚点：' + clean(eg.long.anchor || "1h EMA20/VWAP") + '</span></div></div>';
+              };
+              var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
+              return '<div class="eg-box' + (isMktClosed ? " eg-closed" : "") + '">' + rowsHtml + '</div>';
+            })() +
+            slRulerHtml +
+            (!isStale && !isMktClosed && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
+              var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
+              var showEp = inZone ? lpx : tk.entry_price;
+              var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
+              return '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + (inZone ? "（已回踩到位）" : "") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
+                '<div class="ticket-grid">' +
+                '<div><div class="kv-label">' + epLbl + '</div><div class="kv-val">$' + fmt(showEp, dec) + '</div></div>' +
+                '<div><div class="kv-label">止损</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + ' (-' + fmt(tk.stop_dist_pct, 1) + '%)</div></div>' +
+                '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
+                '<div><div class="kv-label">损/赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 0) + '/+' + fmt(tk.target_profit_u, 0) + 'U</div></div>' +
+                '</div></div>';
+            })() : '') +
+            '<div class="row-between" style="margin-top: 8px;">' +
+            '<button type="button" class="btn" data-p5-open-form="' + esc(c.sym) + '">' + (isOpening ? "收起记单" : "+ 记一笔 " + esc(c.key)) + '</button>' +
+            '<details class="fold"><summary>策略详情' + (c.risk_warning ? " · 提示" : "") + '</summary>' +
+            '<div class="muted" style="padding: 8px 0;">' + clean(tv.action_hint || "") + '<br>回测：' + clean(c.backtest_badge) + (c.risk_notice ? ('<br>' + clean(c.risk_notice)) : '') + (c.risk_warning ? ('<br>风险：' + clean(c.risk_warning)) : '') + '</div>' +
+            '</details></div>' +
+            (isOpening ? (
+              '<form class="ticket stack" data-p5-submit-open="' + esc(c.sym) + '">' +
+              '<div class="form-grid">' +
+              '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
+              '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
+              '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
+              '<div class="field"><label>杠杆(建议 ≤ ' + esc((slg && slg.safe_lev) || c.max_leverage || 10) + 'x · 上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + '"></div>' +
+              '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
+              '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
+              '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
+              '<div class="field"><label>备注</label><input id="p5o-note-' + esc(c.sym) + '" class="input" placeholder="选填"></div>' +
+              '</div><div class="row"><button type="submit" class="btn btn-primary">确认记入在手单</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div></form>'
+            ) : '') +
+            '</div>');
+        });
+        h.push('</div></section>');
+
+        // 3. 核心主场 #2：我的在手单子（支持左右滑动 · 空仓缩为单行提示）
         if (!opens.length) {
-          h.push('<div class="muted">目前无在手单子。点上方「+ 记在手单子」或任意趋势卡底部即可随时录入。</div>');
+          h.push('<section class="panel" id="p5-pos-panel" style="padding: 12px 16px;"><div class="row-between"><strong>我的在手单子（0 笔）</strong><span class="muted" style="font-size: 14px;">空仓中 · 点顶部「+ 记单」或趋势卡底部录入</span></div></section>');
         } else {
-          h.push('<div class="stack">');
+          if (!p5ActivePosId || !opens.some(function (x) { return x.id === p5ActivePosId; })) {
+            p5ActivePosId = opens[0].id;
+          }
+          var posJumpsHtml = opens.length > 1 ? ('<div class="p5-jump-strip" id="p5-pos-jumps">' + opens.map(function (p) {
+            var lpx0 = p5LivePx(p.sym, p.live_px);
+            var s0 = p.direction === "LONG" ? 1 : -1;
+            var pnl0 = (lpx0 - Number(p.entry_price || 0)) * s0 * Number(p.qty || 0);
+            var key0 = String(p.sym || "").replace(/USDT$/i, "");
+            return '<button type="button" class="p5-jump-pill' + (p5ActivePosId === p.id ? " is-active" : "") + '" data-p5-jump-pos="' + esc(p.id) + '">' +
+              esc(key0) + ' ' + (s0 === 1 ? "多" : "空") +
+              '<span id="p5-pos-pill-pnl-' + esc(p.id) + '" class="p5-jump-tag num ' + (pnl0 >= 0 ? "up" : "down") + '">' + fmtS(pnl0, 1) + 'U</span></button>';
+          }).join("") + '</div>') : '';
+
+          h.push('<section class="panel" id="p5-pos-panel"><div class="panel-head">' +
+            '<div class="row"><h2>我的在手单子（' + opens.length + ' 笔）</h2>' + (opens.length > 1 ? '<span class="muted" style="font-size: 13px;">左右滑动切换</span>' : '') + '</div>' +
+            (opens.length > 1 ? '<div class="row"><button type="button" class="btn swipe-nav-btn" data-p5-track-step="-1" data-p5-track="p5-pos-track" aria-label="上一笔持仓">‹</button><button type="button" class="btn swipe-nav-btn" data-p5-track-step="1" data-p5-track="p5-pos-track" aria-label="下一笔持仓">›</button></div>' : '<span class="muted" style="font-size: 13px;">实时浮盈 · 改止损/平仓</span>') +
+            '</div>' + posJumpsHtml + '<div class="swipe-track" id="p5-pos-track">');
+
+          var posSlideCls = opens.length === 1 ? "card swipe-slide-1" : "card swipe-slide";
           opens.forEach(function (p) {
             var lpx = p5LivePx(p.sym, p.live_px);
             var side = p.direction === "LONG" ? 1 : -1;
@@ -3538,7 +3825,7 @@
                 '<div class="gauge-thumb" id="p5-pgt-' + esc(p.id) + '" style="left: ' + curPct.toFixed(1) + '%;"></div></div></div>';
             }
 
-            h.push('<div class="card">' +
+            h.push('<div class="' + posSlideCls + '" data-p5-slide-pos="' + esc(p.id) + '">' +
               '<div class="row-between"><div><strong>' + esc(p.sym) + ' ' + clean(p.name || "") + '</strong> ' +
               '<span class="pill ' + (side === 1 ? "pill-up" : "pill-down") + '">' + (side === 1 ? "做多" : "做空") + ' ' + esc(p.leverage) + 'x</span> ' +
               (p.lots && p.lots.length > 1 ? '<span class="pill pill-accent">合并 ' + p.lots.length + ' 笔</span> ' : '') +
@@ -3596,169 +3883,71 @@
                 '</div><div class="row"><button type="button" class="btn btn-primary" data-p5-close-confirm="' + esc(p.id) + '">确认全平记账</button></div></div>' : '') +
               '</div>');
           });
-          h.push('</div>');
-        }
-        h.push('</section>');
-
-        // 3. 全天候多周期趋势雷达（6 标的：偏多 / 偏空 / 震荡 + 关键支撑阻力 + 行动建议）
-        var groups = [
-          { tier: "green", title: "绿灯主力趋势（样本内外双过线 · 仅持仓异动推 Bark）", pill: "pill-up" },
-          { tier: "yellow", title: "黄灯参考趋势（试水样本 · 仅持仓异动推 Bark）", pill: "pill-gold" },
-          { tier: "red", title: "红灯警戒趋势（回测未过线 · 严防高频磨损）", pill: "pill-down" }
-        ];
-        groups.forEach(function (grp) {
-          var sub = cards.filter(function (c) { return c.tier === grp.tier; });
-          if (!sub.length) return;
-          h.push('<section class="panel"><div class="panel-head"><h2>' + esc(grp.title) + '</h2><span class="pill ' + grp.pill + '">' + sub.length + ' 只</span></div><div class="grid-2">');
-          sub.forEach(function (c) {
-            var dec = c.sym === "BTCUSDT" ? 1 : 2;
-            var lpx = p5LivePx(c.sym, c.live_px);
-            var tv = c.trend_view || {};
-            var kl = tv.key_levels || {};
-            var mt = c.metrics || {};
-            var tk = c.ticket;
-            var mtf = c.mtf || {};
-            var biasArrow = tv.bias === "BULL" ? "▲ 偏多" : (tv.bias === "BEAR" ? "▼ 偏空" : "◆ 震荡");
-            var biasPill = tv.bias === "BULL" ? "pill-up" : (tv.bias === "BEAR" ? "pill-down" : "pill-gold");
-            var dotCls = grp.tier === "green" ? "" : (grp.tier === "yellow" ? " dot-yellow" : " dot-red");
-            var sup = Number(kl.support || 0), res = Number(kl.resistance || 0);
-            var vw = Number(kl.vwap || 0), e20_1h = Number(kl.ema20_1h || kl.ema20_15m || 0);
-            var rPos = (sup > 0 && res > sup && lpx > 0) ? Math.max(0, Math.min(100, (lpx - sup) / (res - sup) * 100)) : Number(mt.range_pos_pct || 50);
-            var dSup = (sup > 0 && lpx > 0) ? ((lpx / sup - 1) * 100) : Number(mt.dist_sup_pct || 0);
-            var dRes = (res > 0 && lpx > 0) ? ((res / lpx - 1) * 100) : Number(mt.dist_res_pct || 0);
-            var dVw = (vw > 0 && lpx > 0) ? ((lpx / vw - 1) * 100) : Number(mt.dist_vwap_pct || 0);
-            var dE20 = (e20_1h > 0 && lpx > 0) ? ((lpx / e20_1h - 1) * 100) : Number(mt.dist_ema20_1h_pct || mt.dist_ema20_15m_pct || 0);
-            var tft = c.tf_trends || {};
-            var isSwingTf = Boolean(tft.h4);
-            var h4t = tft.h4 || null;
-            var h1t = tft.h1 || { dir: (tv.bias === "BULL" ? 1 : (tv.bias === "BEAR" ? -1 : 0)), arrow: (tv.bias === "BULL" ? "▲" : (tv.bias === "BEAR" ? "▼" : "◆")), short_label: (tv.bias === "BULL" ? "偏多" : (tv.bias === "BEAR" ? "偏空" : "震荡")), strength_atr: mt.h1_strength_atr || 0, dev_ema20_pct: mt.dist_ema20_1h_pct || 0 };
-            var m15t = tft.m15 || { dir: ((mt.dist_ema20_15m_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_ema20_15m_pct || 0) >= 0 ? "偏多" : "偏空"), dev_ema20_pct: mt.dist_ema20_15m_pct || 0, vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
-            var m5t = tft.m5 || { dir: ((mt.dist_vwap_pct || 0) >= 0 ? 1 : -1), arrow: ((mt.dist_vwap_pct || 0) >= 0 ? "▲" : "▼"), short_label: ((mt.dist_vwap_pct || 0) >= 0 ? "偏多" : "偏空"), vwap_side: ((mt.dist_vwap_pct || 0) >= 0 ? "VWAP上" : "VWAP下"), vol_ratio: mt.vol_ratio || 1 };
-            var slg = c.sl_guide || null;
-            var al = tft.alignment || { score: biasArrow, label: tv.bias_label || "等待刷新", tone: (tv.bias === "BULL" ? "up" : (tv.bias === "BEAR" ? "down" : "muted")) };
-            var alPillCls = al.tone === "up" ? "pill-up" : (al.tone === "down" ? "pill-down" : (al.tone === "gold" ? "pill-gold" : ""));
-            var isOpening = p5OpenSym === c.sym;
-            var tfStripHtml = isSwingTf
-              ? ('<div class="tf-strip num">' +
-                  '<div class="tf-cell"><div class="tf-k">4H 大方向</div><div class="tf-v ' + p5TfToneCls(h4t.dir) + '">' + esc(h4t.arrow) + ' ' + clean(h4t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h4t.strength_atr || 0, 2) + ' A</div></div>' +
-                  '<div class="tf-cell"><div class="tf-k">1H 结构趋势</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(h1t.dev_ema20_pct != null ? h1t.dev_ema20_pct : dE20, 2) + '%</div></div>' +
-                  '<div class="tf-cell"><div class="tf-k">15M 企稳触发</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">' + clean(m15t.vwap_side || "--") + ' · ' + fmt(m15t.vol_ratio || 1, 2) + '×</div></div>' +
-                '</div>')
-              : ('<div class="tf-strip num">' +
-                  '<div class="tf-cell"><div class="tf-k">1H 大方向</div><div class="tf-v ' + p5TfToneCls(h1t.dir) + '">' + esc(h1t.arrow) + ' ' + clean(h1t.short_label) + '</div><div class="tf-s">强弱 ' + fmt(h1t.strength_atr || 0, 2) + ' A</div></div>' +
-                  '<div class="tf-cell"><div class="tf-k">15M 结构趋势</div><div class="tf-v ' + p5TfToneCls(m15t.dir) + '">' + esc(m15t.arrow) + ' ' + clean(m15t.short_label) + '</div><div class="tf-s">距E20 ' + fmtS(m15t.dev_ema20_pct || 0, 2) + '%</div></div>' +
-                  '<div class="tf-cell"><div class="tf-k">5M 短线趋势</div><div class="tf-v ' + p5TfToneCls(m5t.dir) + '">' + esc(m5t.arrow) + ' ' + clean(m5t.short_label) + '</div><div class="tf-s">' + clean(m5t.vwap_side || "--") + ' · ' + fmt(m5t.vol_ratio || 1, 2) + '×</div></div>' +
-                '</div>');
-            var slRulerHtml = slg
-              ? ('<div class="sl-ruler num"><span class="sl-ruler-k">防扫止损标尺</span><span class="sl-ruler-v">宽 ≥ ' + fmt(slg.min_sl_pct, 2) + '%（0.8×1h ATR）· ' + fmt(slg.base_margin_u || 100, 0) + 'U 建议 ≤ ' + esc(slg.safe_lev) + 'x（亏 ~' + fmt(slg.est_loss_u, 1) + 'U）</span></div>')
-              : '';
-
-            var cardMkt = p5EvalMarketStatus(mktSymToMarket(c.sym, c.market));
-            var isMktClosed = !!cardMkt.market_closed;
-            var gInfo = isSwingTf ? p5ClassifyGrade(tft, cardMkt) : null;
-            var gradePillHtml = gInfo ? (' <span class="pill ' + gInfo.pillCls + '" data-p5-grade="' + esc(gInfo.grade) + '">' + esc(gInfo.label) + '</span>') : '';
-            var mktStatusBarHtml = isMktClosed
-              ? ('<div class="mkt-bar mkt-bar-closed" data-p5-closed="1">休市禁开 · ' + clean(cardMkt.status_text) + '</div>')
-              : ('<div class="mkt-bar">' + esc(cardMkt.badge) + ' · ' + esc(cardMkt.next_event_label) + ' ' + esc(cardMkt.next_event_bj) + (cardMkt.countdown_text && cardMkt.countdown_text !== "24h" ? ('（剩 ' + esc(cardMkt.countdown_text) + '）') : '') + ' · <span class="muted">' + esc(cardMkt.hours_bj) + '</span></div>');
-
-            h.push('<div class="card">' +
-              '<div class="row-between">' +
-              '<div><span class="live-dot' + dotCls + '"></span><strong>' + esc(c.key) + '</strong>' +
-              gradePillHtml + ' ' +
-              '<span class="pill ' + (isMktClosed ? "pill-closed" : alPillCls) + '">' + (isMktClosed ? "休市滞后参考" : clean(al.score || biasArrow)) + '</span></div>' +
-              '<div class="row">' +
-              '<span class="card-price" id="p5-px-' + esc(c.sym) + '">$' + fmt(lpx, dec) + '</span>' +
-              '<span class="num ' + ((c.chg_session_pct || 0) >= 0 ? "up" : "down") + '">' + (c.chg_session_pct != null ? fmtS(c.chg_session_pct, 2) + "%" : "--") + '</span>' +
-              '<a class="btn" href="https://www.binance.com/zh-CN/futures/' + esc(c.sym) + '" target="_blank" rel="noopener">币安图 ↗</a>' +
-              '<button type="button" class="btn" data-p5-push="' + esc(c.sym) + '" data-p5-on="' + (c.push_enabled ? "0" : "1") + '" aria-pressed="' + (c.push_enabled ? "true" : "false") + '">' + (c.push_enabled ? "推送" : "静音") + '</button>' +
-              '</div></div>' +
-              mktStatusBarHtml +
-              (c.error ? '<div class="banner banner-stop" style="margin-top: 8px;">' + clean(c.error) + '</div>' : '') +
-              '<div class="spark-wrap"><canvas id="p5-cv-' + esc(c.sym) + '" class="spark-canvas" role="img" aria-label="' + esc(c.sym) + ' 近12小时价格轨迹与15m EMA20走势图"></canvas></div>' +
-              '<div class="gauge-box">' +
-              '<div class="gauge-labels num">' +
-              '<span class="ok-txt" id="p5-dsup-' + esc(c.sym) + '">撑 $' + fmt(sup, dec) + ' (' + fmtS(dSup, 2) + '%)</span>' +
-              '<strong id="p5-rpos-' + esc(c.sym) + '">区间 ' + fmt(rPos, 0) + '%</strong>' +
-              '<span class="bad-txt" id="p5-dres-' + esc(c.sym) + '">压 $' + fmt(res, dec) + ' (' + fmtS(dRes, 2) + '%)</span>' +
-              '</div>' +
-              '<div class="gauge-track"><div class="gauge-fill" id="p5-gf-' + esc(c.sym) + '" style="transform: scaleX(' + (rPos / 100).toFixed(4) + ');"></div>' +
-              '<div class="gauge-thumb" id="p5-gt-' + esc(c.sym) + '" style="left: ' + rPos.toFixed(1) + '%;"></div></div>' +
-              '</div>' +
-              '<div class="lvl-grid num">' +
-              '<div class="lvl-cell"><div class="lvl-k">关键支撑</div><div class="lvl-v ok-txt">$' + fmt(sup, dec) + '</div><div class="lvl-s ok-txt" id="p5-lsup-' + esc(c.sym) + '">' + fmtS(dSup, 2) + '%</div></div>' +
-              '<div class="lvl-cell"><div class="lvl-k">时段 VWAP</div><div class="lvl-v">$' + fmt(vw, dec) + '</div><div class="lvl-s ' + (dVw >= 0 ? "up" : "down") + '" id="p5-lvw-' + esc(c.sym) + '">' + fmtS(dVw, 2) + '%</div></div>' +
-              '<div class="lvl-cell"><div class="lvl-k">' + (kl.ema20_1h ? '1h EMA20' : '15m EMA20') + '</div><div class="lvl-v">$' + fmt(e20_1h, dec) + '</div><div class="lvl-s ' + (dE20 >= 0 ? "up" : "down") + '" id="p5-le20-' + esc(c.sym) + '">' + fmtS(dE20, 2) + '%</div></div>' +
-              '<div class="lvl-cell"><div class="lvl-k">关键阻力</div><div class="lvl-v bad-txt">$' + fmt(res, dec) + '</div><div class="lvl-s bad-txt" id="p5-lres-' + esc(c.sym) + '">' + fmtS(dRes, 2) + '%</div></div>' +
-              '</div>' +
-              tfStripHtml +
-              '<div class="align-bar"><strong>共振结论</strong><span class="' + (al.tone === "up" ? "up" : (al.tone === "down" ? "down" : (al.tone === "gold" ? "warn-txt" : "muted"))) + '">' + clean(al.label || "") + '</span></div>' +
-              (function () {
-                var eg = c.entry_guide;
-                if (!eg || !eg.short || !eg.long) return '';
-                var ev = p5EvalEntryStatus(eg, lpx, m15t.dir) || { sText: eg.short.status || "", sCls: "muted", lText: eg.long.status || "", lCls: "muted" };
-                var pri = eg.primary || "BOTH";
-                var counterShortTag = isSwingTf ? "逆4h禁空" : "逆1h慎空";
-                var neutralShortTag = isSwingTf ? "4h未转空" : "空参考";
-                var counterLongTag = isSwingTf ? "逆4h慎接" : "逆1h慎接";
-                var mkShort = function (isPri) {
-                  var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "SHORT" ? '<span class="pill pill-down">主攻</span>' : (pri === "LONG" ? '<span class="pill">' + counterShortTag + '</span>' : '<span class="pill">' + neutralShortTag + '</span>'));
-                  return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
-                    '<div class="eg-head"><span class="eg-title down">▼ 做空反抽区 ' + tag + '</span>' +
-                    '<span class="eg-px num">$' + fmt(eg.short.lo, dec) + ' ~ $' + fmt(eg.short.hi, dec) + ' <span class="muted">(+' + fmt(eg.short.pct_lo, 2) + '%~+' + fmt(eg.short.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egs-' + esc(c.sym) + '" class="' + ev.sCls + '">' + (isMktClosed ? "底层休市·禁止开空" : clean(ev.sText)) + '</span><span>锚点：' + clean(eg.short.anchor || "1h EMA20/VWAP") + '</span></div></div>';
-                };
-                var mkLong = function (isPri) {
-                  var tag = isMktClosed ? '<span class="pill pill-closed">休市禁开</span>' : (pri === "LONG" ? '<span class="pill pill-up">主攻</span>' : (pri === "SHORT" ? '<span class="pill">' + counterLongTag + '</span>' : '<span class="pill">多参考</span>'));
-                  return '<div class="eg-row ' + (isMktClosed ? "eg-sec" : (isPri ? "eg-pri" : "eg-sec")) + '">' +
-                    '<div class="eg-head"><span class="eg-title up">▲ 做多回调区 ' + tag + '</span>' +
-                    '<span class="eg-px num">$' + fmt(eg.long.lo, dec) + ' ~ $' + fmt(eg.long.hi, dec) + ' <span class="muted">(-' + fmt(eg.long.pct_lo, 2) + '%~-' + fmt(eg.long.pct_hi, 2) + '%)</span></span></div>' +
-                    '<div class="eg-sub"><span id="p5-egl-' + esc(c.sym) + '" class="' + ev.lCls + '">' + (isMktClosed ? "底层休市·禁止开多" : clean(ev.lText)) + '</span><span>锚点：' + clean(eg.long.anchor || "1h EMA20/VWAP") + '</span></div></div>';
-                };
-                var rowsHtml = pri === "SHORT" ? (mkShort(true) + mkLong(false)) : (pri === "LONG" ? (mkLong(true) + mkShort(false)) : (mkLong(true) + mkShort(true)));
-                return '<div class="eg-box' + (isMktClosed ? " eg-closed" : "") + '">' + rowsHtml + '</div>';
-              })() +
-              slRulerHtml +
-              (!isStale && !isMktClosed && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
-                var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
-                var showEp = inZone ? lpx : tk.entry_price;
-                var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
-                return '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + (inZone ? "（已回踩到位）" : "") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
-                  '<div class="ticket-grid">' +
-                  '<div><div class="kv-label">' + epLbl + '</div><div class="kv-val">$' + fmt(showEp, dec) + '</div></div>' +
-                  '<div><div class="kv-label">止损</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + ' (-' + fmt(tk.stop_dist_pct, 1) + '%)</div></div>' +
-                  '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
-                  '<div><div class="kv-label">损/赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 0) + '/+' + fmt(tk.target_profit_u, 0) + 'U</div></div>' +
-                  '</div></div>';
-              })() : '') +
-              '<div class="row-between" style="margin-top: 8px;">' +
-              '<button type="button" class="btn" data-p5-open-form="' + esc(c.sym) + '">' + (isOpening ? "收起记单" : "+ 记一笔 " + esc(c.key)) + '</button>' +
-              '<details class="fold"><summary>' + clean(c.session_status) + (c.risk_warning ? " · 提示" : "") + '</summary>' +
-              '<div class="muted" style="padding: 8px 0;">' + clean(tv.action_hint || "") + '<br>回测：' + clean(c.backtest_badge) + (c.risk_notice ? ('<br>' + clean(c.risk_notice)) : '') + (c.risk_warning ? ('<br>风险：' + clean(c.risk_warning)) : '') + '</div>' +
-              '</details></div>' +
-              (isOpening ? (
-                '<form class="ticket stack" data-p5-submit-open="' + esc(c.sym) + '">' +
-                '<div class="form-grid">' +
-                '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
-                '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
-                '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
-                '<div class="field"><label>杠杆(建议 ≤ ' + esc((slg && slg.safe_lev) || c.max_leverage || 10) + 'x · 上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + '"></div>' +
-                '<div class="field"><label>止损价(选填)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || "") + '"></div>' +
-                '<div class="field"><label>止盈价(选填)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
-                '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
-                '<div class="field"><label>备注</label><input id="p5o-note-' + esc(c.sym) + '" class="input" placeholder="选填"></div>' +
-                '</div><div class="row"><button type="submit" class="btn btn-primary">确认记入在手单</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div></form>'
-              ) : '') +
-              '</div>');
-          });
           h.push('</div></section>');
-        });
+        }
 
-        // 4. 每日复盘总结与自动纪律审计（自动同步 Obsidian 币安500U日内复盘.md）
+        // 4. 次要资料折叠区（默认全部收起，一行摘要看清关键数，要看点开）
+        // 4.1 今日纪律闸门（折叠）
+        h.push('<details class="panel fold-panel' + (disc.tier === "STOP" ? " fold-panel-stop" : "") + '" id="p5-discipline" data-p5-drawer="disc"' + (p5OpenDrawers.disc ? " open" : "") + '>' +
+          '<summary><span class="row"><span>今日纪律闸门</span><span class="pill ' + dPillCls + '">' + clean(dPillTxt) + '</span>' +
+          '<span class="muted num" style="font-weight: 400; font-size: 14px;">今日 ' + fmtS(disc.day_realized_u, 1) + 'U / 持仓 ' + esc(disc.concurrent) + '/3 / ' + esc(frzMain) + '</span></span></summary>' +
+          '<div class="banner ' + dBanCls + '">' + dBanTxt + '</div>' +
+          '<div class="cards" style="margin-top: 8px;">' +
+          '<div class="card"><div class="kv-label">今日已实现</div><div class="kv-val num ' + (disc.day_realized_u > 0 ? "up" : (disc.day_realized_u < 0 ? "down" : "")) + '">' + fmtS(disc.day_realized_u, 2) + ' U</div><div class="muted num">熔断线 −' + fmt(lossStopDisp, 1) + ' U（4.0%）</div></div>' +
+          '<div class="card"><div class="kv-label">同时持仓</div><div class="kv-val num' + (disc.concurrent >= 3 ? " warn-txt" : "") + '">' + esc(disc.concurrent) + ' / 3 笔</div><div class="muted num">AI链 多 ' + esc(disc.ai_long_cnt) + ' / 空 ' + esc(disc.ai_short_cnt) + '（同向 ≤2）</div></div>' +
+          '<div class="card"><div class="kv-label">持仓总风险</div><div class="kv-val num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">' + fmt(disc.open_risk_u, 1) + ' U</div><div class="muted num' + (disc.open_risk_pct > 6 ? " bad-txt" : "") + '">占权益 ' + fmt(disc.open_risk_pct, 1) + '%（上限 6% · 单笔≤' + fmt(riskBudDisp, 1) + 'U）</div></div>' +
+          '<div class="card"><div class="kv-label">参数冻结期</div><div class="kv-val num">' + esc(frzMain) + '</div><div class="muted num">' + frzSub + '</div></div>' +
+          '</div>' +
+          (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已破 1,000 U（超额 ' + fmt(disc.sweep_u, 0) + ' U）：单笔止损已切净值 2.0%（' + fmt(riskBudDisp, 1) + ' U）；净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股</div>') : '') +
+          '<details class="fold" style="margin-top: 8px;"><summary>6 条核心纪律规则</summary>' +
+          '<div class="muted" style="margin-top: 8px;">' +
+          '1. 当日分级：前 3 笔正常做 → 第 4–6 笔只做 A 级（4H+1H 同向且 15M 企稳）→ 第 6 笔后或日净亏达余额 4.0%（现 −' + fmt(lossStopDisp, 1) + ' U）收工（不设连损笔数停手；A级=主攻，B级=等15m企稳或轻仓短多，C级=分歧/逆4h不做）。<br>' +
+          '2. 做空过滤：仅在 4H 明确偏空时做空，4H 震荡/偏多不做空。<br>' +
+          '3. 平半与过夜：浮盈达 +1R 先平一半推保本，余仓跟 1h EMA20 移动止损；24:00（韩盘 14:30）前未触发平半的单子一律全平不过夜，仅已平半锁利余仓可保本过夜（ANT 浅盘必全清）。<br>' +
+          '4. 敞口与标尺：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，持仓总止损风险 ≤ 权益 6%；与美股长线独立运行；破 1,000 U 后单笔止损切净值 2.0%，止损标尺维持 0.8×ATR。<br>' +
+          '5. 冻结与抽水：12-19 起冻结 14 天或攒满 40 笔再复盘调参；破 1,000 U 后净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股，永续 2.5 万–3 万 U 封顶并停做浅盘合约。<br>' +
+          '6. 休市铁律：周末及美股/韩股/黄金法定节假日底层现货休市期间，系统硬锁「休市·禁开」，4H均线为休市前滞后残留严禁开单；周末仅 BTC 24h 可做。' +
+          '</div></details></details>');
+
+        // 4.2 全球市场开收盘与 2026-2027 节假日时钟（放后面 · 默认折叠，摘要直显四市状态）
+        var clockBrief = '美股:' + mUs.badge + ' · 韩股:' + mKrx.badge + ' · 黄金:' + mCom.badge;
+        h.push('<details class="panel fold-panel" id="p5-market-clock" data-p5-drawer="clock"' + (p5OpenDrawers.clock ? " open" : "") + '>' +
+          '<summary><span class="row"><span>全球市场开收盘与节假日时钟</span>' +
+          '<span class="pill ' + (mClosedCnt >= 3 ? "pill-gold" : "pill-accent") + '">' + (mClosedCnt >= 3 ? "三市休市·仅BTC" : esc(mUs.tz_label)) + '</span>' +
+          (mUpEvents.length ? ('<span class="pill pill-gold">近期假日预警 ' + mUpEvents.length + ' 项</span>') : '') +
+          '<span class="muted" style="font-weight: 400; font-size: 14px;">' + esc(clockBrief) + '</span></span></summary>' +
+          '<div class="cards">' +
+          mList.map(function (m) {
+            return '<div class="card">' +
+              '<div class="row-between"><strong>' + esc(m.market_name) + '</strong><span class="pill ' + mPillTone(m) + '">' + esc(m.badge) + '</span></div>' +
+              '<div class="num" style="margin-top: 6px; font-weight: 600;">' + esc(m.next_event_label) + '：' + esc(m.next_event_bj) + (m.countdown_text && m.countdown_text !== "24h" ? (' <span class="muted">(' + esc(m.countdown_text) + ')</span>') : '') + '</div>' +
+              '<div class="muted" style="margin-top: 4px; font-size: 14px;">' + esc(m.hours_bj) + '</div>' +
+              '</div>';
+          }).join("") +
+          '</div>' +
+          (mUpEvents.length ? ('<div class="banner banner-wait" style="margin-top: 10px;">近期休市/半日市预警：' + mUpEvents.map(function (ev) { return esc(ev.summary); }).join(" ｜ ") + '</div>') : '') +
+          '<details class="fold" style="margin-top: 8px;"><summary>2026–2027 精确开收盘时间表与法定节假日一览</summary>' +
+          '<div class="table-wrap" style="margin-top: 8px;"><table><thead><tr><th>市场</th><th>适用标的</th><th>冬令时（北京时间）</th><th>夏令时（北京时间）</th><th>禁开休市规则</th></tr></thead><tbody>' +
+          '<tr><td><strong>美股 NYSE/Nasdaq</strong></td><td>SNDK / NVDA / TSLA / ANT</td><td>夜盘 09:00 · 盘前 17:00 · 常规 22:30–次日05:00 · 盘后 05:00–09:00</td><td>夜盘 08:00 · 盘前 16:00 · 常规 21:30–次日04:00 · 盘后 04:00–08:00</td><td>周五/节前常规收盘起至下个交易日夜盘重开（09:00/08:00）全锁禁开；半日市提前至 02:00/01:00 收盘</td></tr>' +
+          '<tr><td><strong>韩股 KRX</strong></td><td>SKHYNIX</td><td>盘前 07:30 · 常规 08:00–14:30（无午休 · 活跃窗 08:00–13:30）</td><td>全年固定（韩国无夏令时，恒比北京快1h）</td><td>周五/节前 14:30 收盘起至下个交易日 08:00 开盘全锁禁开；新年首日 09:00 延迟开盘</td></tr>' +
+          '<tr><td><strong>黄金 COMEX</strong></td><td>XAU</td><td>周一 07:00 开盘 ~ 周六 06:00 收盘（周二至五 06:00–07:00 维护1h）</td><td>周一 06:00 开盘 ~ 周六 05:00 收盘（周二至五 05:00–06:00 维护1h）</td><td>周六收盘至周一开盘、圣诞/元旦/受难日全休、平安夜/跨年夜无夜盘期间全锁禁开</td></tr>' +
+          '<tr><td><strong>加密 Crypto</strong></td><td>BTC</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>不休市（美股休市期间标注机构偏薄，正常出 A/B/C 评级）</td></tr>' +
+          '</tbody></table></div>' +
+          '<div class="muted" style="margin-top: 8px; font-size: 14px; line-height: 1.6;">' +
+          '<strong>夏令时切换</strong>：2026年 03-08 ~ 11-01 ｜ 2027年 03-14 ~ 11-07（自动切换，无需手动改表）。<br>' +
+          '<strong>2026年末–2027 美股休市</strong>：12-24平安夜(提前02:00收)、12-25圣诞节、2027-01-01元旦、01-18马丁路德金、02-15总统日、03-26受难日、05-31阵亡将士、06-18六月节调休、07-05独立日调休、09-06劳工节、11-25感恩节、11-26黑五(提前02:00收)、12-24圣诞调休。<br>' +
+          '<strong>2026年末–2027 韩股 KRX 休市</strong>：12-25圣诞节、12-31年终休市、2027-01-01元旦、01-04首日09:00延迟开盘、02-08~09春节、03-01三一节、05-03劳动节调休、05-05儿童节、05-13佛诞节、07-19制宪节调休、08-16光复节调休、09-14~16中秋节、10-04开天节调休、10-11韩文节调休、12-27圣诞调休、12-31年终休市。<br>' +
+          '<strong>2026年末–2027 COMEX 黄金休市</strong>：12-24平安夜(02:45停盘无夜盘)、12-25圣诞全休、12-31跨年(06:00收盘无夜盘)、2027-01-01元旦全休、03-26受难日全休、11-26黑五提前收盘、12-24圣诞全休（美股其他联邦假日均提前至 03:30/02:30 停盘）。' +
+          '</div></details></details>');
+
+        // 4.3 每日复盘总结与自动纪律审计（默认折叠）
         var todayRev = todayRow.review || {};
         var revMoods = ["按纪律执行", "顺势拿住利润", "手痒情绪追单", "未设止损扛单", "空仓严格观望"];
         var curMood = todayRev.mood_tag || p5RevMood;
         var daysList = (dd.days || []).filter(function (d) { return d.closed_cnt > 0 || d.open_cnt > 0 || d.review; });
-        h.push('<section class="panel"><div class="panel-head"><h2>每日复盘总结（自动汇总今日盈亏与纪律标签 · 同步 Obsidian）</h2>' +
+        h.push('<details class="panel fold-panel" data-p5-drawer="review"' + (p5OpenDrawers.review ? " open" : "") + '>' +
+          '<summary><span class="row"><span>每日复盘总结 & AI 审计</span><span class="muted num" style="font-weight: 400; font-size: 14px;">' + esc(todayRow.date) + ' · 平仓 ' + todayRow.closed_cnt + ' 笔 · 净 ' + fmtS(todayRow.net_pnl_u, 2) + ' U</span></span></summary>' +
+          '<div class="row-between" style="margin-bottom: 8px;"><span class="muted" style="font-size: 14px;">自动汇总今日盈亏与纪律标签 · 同步 Obsidian</span>' +
           '<button type="button" class="btn" id="p5-audit-btn">复制复盘 AI 审计包</button></div>' +
           '<div class="banner ' + ((todayRow.flags && todayRow.flags.length) ? "banner-wait" : "banner-go") + '">' +
           esc(todayRow.date) + ' 自动审计：平仓 ' + todayRow.closed_cnt + ' 笔（胜 ' + todayRow.win_cnt + '）| 净盈亏 ' + fmtS(todayRow.net_pnl_u, 2) + ' U | 费 ' + fmt(todayRow.fee_u, 2) + ' U | ' + clean(todayRow.diagnosis || "") + '</div>' +
@@ -3778,10 +3967,11 @@
               '<br><span class="muted">' + clean(d.diagnosis || "") + (rv.summary ? (' | 总结：' + clean(rv.summary)) : '') + (rv.next_plan ? (' | 明日：' + clean(rv.next_plan)) : '') + '</span></span>' +
               '<span class="pill ' + (d.net_pnl_u >= 0 ? "pill-up" : "pill-down") + '">' + fmtS(d.net_pnl_u, 2) + ' U</span></div>';
           }).join("") + '</div>' : '') +
-          '</section>');
+          '</details>');
 
-        // 5. 历史平仓流水（折叠）
-        h.push('<details class="panel fold"><summary>全部已平仓流水明细（' + closed.length + ' 笔 | 累计净盈亏 ' + fmtS(netPnl, 2) + ' U）</summary>' +
+        // 4.4 历史平仓流水（默认折叠）
+        h.push('<details class="panel fold-panel" data-p5-drawer="closed"' + (p5OpenDrawers.closed ? " open" : "") + '>' +
+          '<summary><span class="row"><span>全部已平仓流水明细</span><span class="muted num" style="font-weight: 400; font-size: 14px;">' + closed.length + ' 笔 · 胜率 ' + fmt(cs.win_rate || 0, 1) + '% · PF ' + fmt(cs.pf || 0, 2) + ' · 净 ' + fmtS(netPnl, 2) + ' U</span></span></summary>' +
           '<div class="list-rows" style="margin-top: 8px;">' +
           (closed.length ? closed.slice(0, 40).map(function (t) {
             var fl = (t.flags || []).map(function (x) { return '<span class="pill pill-gold">' + clean(x) + '</span>'; }).join(" ");
@@ -3977,6 +4167,88 @@
             }
           });
         }
+
+        // v9.3.0 横滑轨道、快选药丸、平铺切换与折叠抽屉记忆
+        var bGrid = $("p5-toggle-grid");
+        if (bGrid) {
+          bGrid.addEventListener("click", function () {
+            p5TrendGridMode = !p5TrendGridMode;
+            renderPerp500();
+          });
+        }
+        document.querySelectorAll("[data-p5-drawer]").forEach(function (det) {
+          det.addEventListener("toggle", function () {
+            p5OpenDrawers[det.getAttribute("data-p5-drawer")] = det.open;
+          });
+        });
+        function p5WireTrack(trackId, slideAttr, jumpAttr, getActive, setActive) {
+          var tr = $(trackId);
+          if (!tr) return;
+          var slides = Array.prototype.slice.call(tr.querySelectorAll("[" + slideAttr + "]"));
+          if (!slides.length) return;
+          var markJump = function (val) {
+            document.querySelectorAll("[" + jumpAttr + "]").forEach(function (btn) {
+              btn.classList.toggle("is-active", btn.getAttribute(jumpAttr) === val);
+            });
+          };
+          var scrollToVal = function (val, smooth) {
+            var target = slides.filter(function (s) { return s.getAttribute(slideAttr) === val; })[0];
+            if (!target) return;
+            var left = Math.max(0, target.offsetLeft - tr.offsetLeft);
+            tr.scrollTo({ left: left, behavior: smooth ? "smooth" : "auto" });
+            setActive(val);
+            markJump(val);
+          };
+          document.querySelectorAll("[" + jumpAttr + "]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var v = btn.getAttribute(jumpAttr);
+              if (p5TrendGridMode && trackId === "p5-trend-track") {
+                var target = slides.filter(function (s) { return s.getAttribute(slideAttr) === v; })[0];
+                if (target) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                setActive(v);
+                markJump(v);
+              } else {
+                scrollToVal(v, true);
+              }
+            });
+          });
+          var cur = getActive();
+          if (cur && !p5TrendGridMode) {
+            scrollToVal(cur, false);
+          }
+          var tm = null;
+          tr.addEventListener("scroll", function () {
+            if (p5TrendGridMode && trackId === "p5-trend-track") return;
+            if (tm) clearTimeout(tm);
+            tm = setTimeout(function () {
+              var sl = tr.scrollLeft + tr.offsetLeft;
+              var best = slides[0], bestDist = Infinity;
+              slides.forEach(function (s) {
+                var d = Math.abs(s.offsetLeft - sl);
+                if (d < bestDist) { bestDist = d; best = s; }
+              });
+              if (best) {
+                var v = best.getAttribute(slideAttr);
+                setActive(v);
+                markJump(v);
+              }
+            }, 90);
+          }, { passive: true });
+        }
+        p5WireTrack("p5-trend-track", "data-p5-slide-sym", "data-p5-jump-sym",
+          function () { return p5ActiveTrendSym; }, function (v) { p5ActiveTrendSym = v; });
+        p5WireTrack("p5-pos-track", "data-p5-slide-pos", "data-p5-jump-pos",
+          function () { return p5ActivePosId; }, function (v) { p5ActivePosId = v; });
+        document.querySelectorAll("[data-p5-track-step]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var tr = $(btn.getAttribute("data-p5-track"));
+            if (!tr) return;
+            var step = Number(btn.getAttribute("data-p5-track-step") || 1);
+            var first = tr.firstElementChild;
+            var dx = (first ? (first.getBoundingClientRect().width + 12) : 340) * step;
+            tr.scrollBy({ left: dx, behavior: "smooth" });
+          });
+        });
       }
 
       // ───────── 白名单、持仓与一键打卡双端同步 ─────────
