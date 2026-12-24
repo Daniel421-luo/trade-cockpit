@@ -809,7 +809,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.4.0</span>
+        <span id="pill-ver" class="pill">v9.4.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1399,7 +1399,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.4.0", "pill");
+        setText("pill-ver", "v9.4.1", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2668,13 +2668,8 @@
           h1_strength_atr: h1Obj.strength_atr,
           vol_ratio: m15Obj.vol_ratio
         };
-        if (card.signal_state === "TRIGGERED" && card.ticket) {
-          var tk = card.ticket;
-          var expired = tk.signal_close_ts && (nowMs - Number(tk.signal_close_ts) > 35 * 60 * 1000);
-          var slHit = (tk.side === 1 && livePx <= tk.sl_price) || (tk.side === -1 && livePx >= tk.sl_price);
-          var flipped = (h1Obj.dir === -tk.side && m15Obj.dir === -tk.side);
-          if (expired || slHit || flipped) { card.signal_state = "SETUP_WATCH"; card.ticket = null; }
-        }
+        card.signal_state = liveMkt.market_closed ? "MARKET_CLOSED" : (card.sniper ? "TRIGGERED" : "WAIT");
+        if (!card.sniper) card.ticket = null;
         card.error = null;
         return true;
       }
@@ -3517,7 +3512,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.4.0): perp500").then(function (ud) {
+        }, "sync(mobile v9.4.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -3589,7 +3584,9 @@
         var symListOpts = cards.map(function (c) { return '<option value="' + esc(c.sym) + '">'; }).join("") + '<option value="ETHUSDT"><option value="SOLUSDT">';
         var preCard = cards.filter(function (c) { return c.sym === p5PrefillSym; })[0];
         var prePx = preCard ? p5LivePx(preCard.sym, preCard.live_px) : "";
-        var preTk = preCard && preCard.ticket;
+        var preSn = preCard ? (p5BuildSniper(preCard, prePx, preCard.grade_info, preCard.entry_guide, preCard.sl_guide, p5EvalMarketStatus(mktSymToMarket(preCard.sym, preCard.market))) || preCard.sniper) : null;
+        var preSlg = preCard && preCard.sl_guide;
+        var preTk = preSn ? { direction: preSn.direction, margin_u: (preSlg && preSlg.base_margin_u) || 100, leverage: preSn.safe_lev, sl_price: preSn.sl_px, tp_price: preSn.tp3 } : null;
         var ageMin = p5DataAgeMin(p5);
         var isStale = Boolean(p5.client_fetch_err) || ageMin > 15;
         var staleBanner = "";
@@ -3895,36 +3892,45 @@
               return '<div class="eg-box' + (isMktClosed ? " eg-closed" : "") + '">' + rowsHtml + '</div>';
             })() +
             slRulerHtml +
-            (!isStale && !isMktClosed && c.signal_state === "TRIGGERED" && tk && !(tk.signal_close_ts && (Date.now() - Number(tk.signal_close_ts) > 35 * 60 * 1000)) && !(lpx > 0 && ((tk.side === 1 && (lpx <= tk.sl_price || lpx >= tk.tp_price)) || (tk.side === -1 && (lpx >= tk.sl_price || lpx <= tk.tp_price)))) ? (function () {
-              var inZone = lpx > 0 && ((tk.side === 1 && lpx <= tk.entry_price) || (tk.side === -1 && lpx >= tk.entry_price));
-              var showEp = inZone ? lpx : tk.entry_price;
-              var epLbl = inZone ? ("已到位 · 现价可" + (tk.side === 1 ? "多" : "空")) : "限价挂单";
-              return '<div class="ticket"><div class="row-between"><strong>' + (tk.direction === "LONG" ? "▲ 触发做多" : "▼ 触发做空") + (inZone ? "（已回踩到位）" : "") + '</strong><span class="pill pill-accent">' + esc(tk.leverage) + 'x · ' + fmt(tk.margin_u, 0) + 'U</span></div>' +
+            (function () {
+              var liveSn = (!isStale && !isMktClosed) ? (p5BuildSniper(c, lpx, gi, eg, slg, cm) || c.sniper) : null;
+              if (!liveSn) return '';
+              var isL = liveSn.direction === "LONG";
+              var mgnU = (slg && slg.base_margin_u) || 100;
+              var estLoss = Number(liveSn.est_loss_u || (slg && slg.est_loss_u) || 0);
+              var rrV = Number(liveSn.rr || 0);
+              var estGain = estLoss * rrV;
+              return '<div class="ticket"><div class="row-between"><strong>' + (isL ? "★ 狙击做多" : "★ 狙击做空") + '（赔率 ' + fmt(rrV, 1) + 'R）</strong><span class="pill pill-accent">建议 ≤ ' + esc(liveSn.safe_lev) + 'x · ' + fmt(mgnU, 0) + 'U</span></div>' +
                 '<div class="ticket-grid">' +
-                '<div><div class="kv-label">' + epLbl + '</div><div class="kv-val">$' + fmt(showEp, dec) + '</div></div>' +
-                '<div><div class="kv-label">止损</div><div class="kv-val bad-txt">$' + fmt(tk.sl_price, dec) + ' (-' + fmt(tk.stop_dist_pct, 1) + '%)</div></div>' +
-                '<div><div class="kv-label">止盈 (' + esc(tk.r_mult) + 'R)</div><div class="kv-val ok-txt">$' + fmt(tk.tp_price, dec) + '</div></div>' +
-                '<div><div class="kv-label">损/赚</div><div class="kv-val">-' + fmt(tk.max_loss_u, 0) + '/+' + fmt(tk.target_profit_u, 0) + 'U</div></div>' +
+                '<div><div class="kv-label">现价可' + (isL ? "多" : "空") + '</div><div class="kv-val">$' + fmt(liveSn.px, dec) + '</div></div>' +
+                '<div><div class="kv-label">止损 (1.25×ATR)</div><div class="kv-val bad-txt">$' + fmt(liveSn.sl_px, dec) + ' (-' + fmt(liveSn.sl_pct, 1) + '%)</div></div>' +
+                '<div><div class="kv-label">+1.5R保本 / 4h E20</div><div class="kv-val ok-txt">$' + fmt(liveSn.be_trigger, dec) + '</div></div>' +
+                '<div><div class="kv-label">满损 / 目标赚</div><div class="kv-val">-' + fmt(estLoss, 0) + '/+' + fmt(estGain, 0) + 'U</div></div>' +
                 '</div></div>';
-            })() : '') +
+            })() +
             '<div class="row-between" style="margin-top: 8px;">' +
             '<button type="button" class="btn" data-p5-open-form="' + esc(c.sym) + '">' + (isOpening ? "收起记单" : "+ 记一笔 " + esc(c.key)) + '</button>' +
             '<details class="fold"><summary>策略详情' + (c.risk_warning ? " · 提示" : "") + '</summary>' +
             '<div class="muted" style="padding: 8px 0;">' + clean(tv.action_hint || "") + '<br>回测：' + clean(c.backtest_badge) + (c.risk_notice ? ('<br>' + clean(c.risk_notice)) : '') + (c.risk_warning ? ('<br>风险：' + clean(c.risk_warning)) : '') + '</div>' +
             '</details></div>' +
-            (isOpening ? (
-              '<form class="ticket stack" data-p5-submit-open="' + esc(c.sym) + '">' +
-              '<div class="form-grid">' +
-              '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + ((tk && tk.direction === "LONG") || (!tk && tv.bias === "BULL") ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + ((tk && tk.direction === "SHORT") || (!tk && tv.bias === "BEAR") ? " selected" : "") + '>做空 SHORT</option></select></div>' +
-              '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.entry_price) || lpx || "") + '"></div>' +
-              '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc((tk && tk.margin_u) || 100) + '"></div>' +
-              '<div class="field"><label>杠杆(建议 ≤ ' + esc((slg && slg.safe_lev) || c.max_leverage || 10) + 'x · 上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc((tk && tk.leverage) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + '"></div>' +
-              '<div class="field"><label>止损价(默认 1.25×ATR)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.sl_price) || (slg && (tv.bias === "BEAR" ? slg.sl_short : slg.sl_long)) || "") + '"></div>' +
-              '<div class="field"><label>止盈价(选填·大波段留空跟4h)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((tk && tk.tp_price) || "") + '"></div>' +
-              '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
-              '<div class="field"><label>备注</label><input id="p5o-note-' + esc(c.sym) + '" class="input" placeholder="选填"></div>' +
-              '</div><div class="row"><button type="submit" class="btn btn-primary">确认记入在手单</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div></form>'
-            ) : '') +
+            (isOpening ? (function () {
+              var fSn = (!isMktClosed) ? (p5BuildSniper(c, lpx, gi, eg, slg, cm) || c.sniper) : null;
+              var fDir = (fSn && fSn.direction) || (tv.bias === "BEAR" ? "SHORT" : "LONG");
+              var fLev = (fSn && fSn.safe_lev) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10));
+              var fSl = (fSn && fSn.sl_px) || (slg && (fDir === "SHORT" ? slg.sl_short : slg.sl_long)) || "";
+              var fMgn = (slg && slg.base_margin_u) || 100;
+              return '<form class="ticket stack" data-p5-submit-open="' + esc(c.sym) + '">' +
+                '<div class="form-grid">' +
+                '<div class="field"><label>方向</label><select id="p5o-dir-' + esc(c.sym) + '" class="input"><option value="LONG"' + (fDir === "LONG" ? " selected" : "") + '>做多 LONG</option><option value="SHORT"' + (fDir === "SHORT" ? " selected" : "") + '>做空 SHORT</option></select></div>' +
+                '<div class="field"><label>成交价</label><input id="p5o-px-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc((fSn && fSn.px) || lpx || "") + '"></div>' +
+                '<div class="field"><label>保证金(U)</label><input id="p5o-mgn-' + esc(c.sym) + '" class="input" type="number" step="0.1" value="' + esc(fMgn) + '"></div>' +
+                '<div class="field"><label>杠杆(建议 ≤ ' + esc((slg && slg.safe_lev) || c.max_leverage || 10) + 'x · 上限 ' + esc(c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10))) + 'x)</label><input id="p5o-lev-' + esc(c.sym) + '" class="input" type="number" min="1" step="1" value="' + esc(fLev) + '"></div>' +
+                '<div class="field"><label>止损价(默认 1.25×ATR)</label><input id="p5o-sl-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value="' + esc(fSl) + '"></div>' +
+                '<div class="field"><label>止盈价(选填·大波段留空跟4h)</label><input id="p5o-tp-' + esc(c.sym) + '" class="input" type="number" step="0.0001" value=""></div>' +
+                '<div class="field"><label>持仓数量 USDT(选填自动算)</label><input id="p5o-notional-' + esc(c.sym) + '" class="input" type="number" step="0.1" placeholder="留空按保证金×杠杆算"></div>' +
+                '<div class="field"><label>备注</label><input id="p5o-note-' + esc(c.sym) + '" class="input" placeholder="选填"></div>' +
+                '</div><div class="row"><button type="submit" class="btn btn-primary">确认记入在手单</button><span id="p5o-msg-' + esc(c.sym) + '" class="muted"></span></div></form>';
+            })() : '') +
             '</div>');
         });
         h.push('</div></section>');
