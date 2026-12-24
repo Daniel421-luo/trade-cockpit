@@ -3893,7 +3893,7 @@
             })() +
             slRulerHtml +
             (function () {
-              var liveSn = (!isStale && !isMktClosed) ? (p5BuildSniper(c, lpx, gi, eg, slg, cm) || c.sniper) : null;
+              var liveSn = (!isStale && !isMktClosed) ? (p5BuildSniper(c, lpx, gInfo, c.entry_guide, slg, cardMkt) || c.sniper) : null;
               if (!liveSn) return '';
               var isL = liveSn.direction === "LONG";
               var mgnU = (slg && slg.base_margin_u) || 100;
@@ -3914,7 +3914,7 @@
             '<div class="muted" style="padding: 8px 0;">' + clean(tv.action_hint || "") + '<br>回测：' + clean(c.backtest_badge) + (c.risk_notice ? ('<br>' + clean(c.risk_notice)) : '') + (c.risk_warning ? ('<br>风险：' + clean(c.risk_warning)) : '') + '</div>' +
             '</details></div>' +
             (isOpening ? (function () {
-              var fSn = (!isMktClosed) ? (p5BuildSniper(c, lpx, gi, eg, slg, cm) || c.sniper) : null;
+              var fSn = (!isMktClosed) ? (p5BuildSniper(c, lpx, gInfo, c.entry_guide, slg, cardMkt) || c.sniper) : null;
               var fDir = (fSn && fSn.direction) || (tv.bias === "BEAR" ? "SHORT" : "LONG");
               var fLev = (fSn && fSn.safe_lev) || (slg && slg.safe_lev) || c.max_leverage || (c.sym === "XAUUSDT" ? 35 : ((c.sym === "BTCUSDT" || c.sym === "TSLAUSDT" || c.sym === "NVDAUSDT") ? 15 : 10));
               var fSl = (fSn && fSn.sl_px) || (slg && (fDir === "SHORT" ? slg.sl_short : slg.sl_long)) || "";
