@@ -1459,9 +1459,20 @@
           (reg.crisis_note ? '<div class="banner banner-wait">' + clean(reg.crisis_note) + '</div>' : '') +
           '<div class="grid-3">' +
           '<div class="card"><div class="kv-label">第 1 阶 | 2仓正股右侧试错</div><div class="num">总上限 <strong>' + (reg.stock_cap_pct || 0) + '%</strong>（双主攻各 50% | 总额 $' + fmt(reg.max_stock_usd, 0) + ' | 剩余 $' + fmt(reg.remaining_stock_usd, 0) + '）</div></div>' +
-          '<div class="card"><div class="kv-label">第 2 阶 | Firstrade 7月实值Call</div><div class="num">' + clean(reg.leaps_status || "") + '</div></div>' +
+          (function () {
+            var og = s.option_guard || {};
+            var dr = og.derisk_tier || {};
+            var fStr = (og.fail_streak || 0) + "/" + (og.fail_limit || 3);
+            var callSubs = (og.active_call_subsectors || []).map(function (x) { return clean(x.sym + "(" + x.subsector_label + ")"); }).join("、");
+            return '<div class="card"><div class="kv-label">第 2 阶 | Firstrade 7月实值Call（v9.1.3双阀）</div><div class="num">' + clean(reg.leaps_status || "") +
+              '<br><span class="muted">失效降级计数 ' + fStr + ' | 跨赛道隔离：' + (og.cross_sector_isolation === false ? "关" : (callSubs ? ("已占 " + callSubs) : "就绪")) +
+              (dr.badge ? (' | ' + clean(dr.badge)) : '') + '</span></div></div>';
+          })() +
           '<div class="card"><div class="kv-label">第 3 级 | 币安对冲沙盒</div><div class="num">' + clean(reg.perp_status || "") + '</div></div>' +
           '</div>' +
+          ((s.option_guard && s.option_guard.degraded_to_stock_only)
+            ? '<div class="banner banner-stop row-between"><span>已触发 v9.1.3 失效降级阀（连续 ' + (s.option_guard.fail_streak || 3) + ' 次切 Call 未触 +40% 锁利即退出）：已自动锁回纯 1x 正股模式。</span><button type="button" class="btn" id="opt-valve-unlock-btn">复盘确认恢复趋势 · 解锁期权档</button></div>'
+            : '') +
           '<div class="grid-3">' +
           '<div class="card"><div class="kv-label">纳指 QQQ（主趋势锚1）</div><div class="num">现价 <strong>' + fmt(g.qqq_px) + '</strong>（' + fmtS(g.qqq_chg_1d) + '%）<br><span class="muted">50日线 ' + fmt(g.qqq_ma50) + ' | 52周回撤 ' + fmtS(g.qqq_dd_52w_pct, 1) + '%</span></div></div>' +
           '<div class="card"><div class="kv-label">半导体 SMH & VIX</div><div class="num">SMH <strong>' + fmt(g.smh_px) + '</strong>（50日线 ' + fmt(g.smh_ma50) + '）<br><span class="muted">VIX ' + fmt(vixDisp, 2) + '（<28 允许正股+20%切Call；≥35 急杀禁买）</span></div></div>' +
@@ -1518,6 +1529,7 @@
               (p.alerts && p.alerts.length ? '<div class="banner ' + bCls + '" style="margin-top: 8px;">' + p.alerts.map(clean).join("；") + '</div>' : '') +
               '<div class="row" style="margin-top: 8px;">' +
               (isLeaps ? '<label for="upx-' + p.id + '" class="muted">更新期权现价</label><input id="upx-' + p.id + '" class="input" style="width: 120px;" type="number" min="0" step="0.01" value="' + esc(p.current_price) + '"><button type="button" class="btn" data-pos-upd="' + p.id + '">更新</button>' : '') +
+              (isLeaps ? (p.midway_40_locked ? '<span class="pill pill-up">已锁 +40% 抽15%</span>' : '<button type="button" class="btn" data-pos-midway40="' + p.id + '">标记已执行 +40% 锁利</button>') : '') +
               '<button type="button" class="btn" data-pos-close-open="' + p.id + '">' + (isClosing ? "收起平仓栏" : "已在券商卖出 · 平仓结算") + '</button>' +
               '</div>' +
               (isClosing ? '<div class="ticket" style="margin-top: 10px;"><div class="form-grid">' +
@@ -1873,6 +1885,18 @@
             var pid = Number(b.getAttribute("data-pos-upd"));
             var inp = $("upx-" + pid);
             if (inp) submitPositionMutation({ action: "update_price", id: pid, current_price: Number(inp.value || 0) }, null);
+          });
+        });
+        var unlockBtn = $("opt-valve-unlock-btn");
+        if (unlockBtn) {
+          unlockBtn.addEventListener("click", function () {
+            submitPositionMutation({ action: "reset_option_valve" }, null);
+          });
+        }
+        document.querySelectorAll("[data-pos-midway40]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var pid = Number(b.getAttribute("data-pos-midway40"));
+            submitPositionMutation({ action: "mark_midway_40", id: pid }, null);
           });
         });
         document.querySelectorAll("[data-pos-close-open]").forEach(function (b) {
@@ -4641,6 +4665,10 @@
               ud.plan.firstrade_total_usd = Math.round((Number(ud.plan.firstrade_cash_usd || 0) + Number(ud.plan.firstrade_leaps_usd || 0)) * 100) / 100;
               ud.plan.us_stock_equity_usd = Math.round((ud.plan.za_total_usd + ud.plan.firstrade_total_usd) * 100) / 100;
             }
+          } else if (payload.action === "reset_option_valve") {
+            pos.option_valve_reset_at = bjToday();
+          } else if (payload.action === "mark_midway_40") {
+            pos.open.forEach(function (p) { if (p.id === payload.id) { p.midway_40_locked = true; p.midway_40_locked_at = bjToday(); } });
           } else if (payload.action === "update_price") {
             pos.open.forEach(function (p) { if (p.id === payload.id) p.current_price = payload.current_price; });
           } else if (payload.action === "close") {
@@ -4777,23 +4805,28 @@
           }).join("") : '<div><span class="muted">暂无打卡记录</span></div>') +
           '</div></section>');
 
-        // 4) 51个月三源本金复利坐标（月供126.4万 + 年终奖52万 + 永续抽水52万）
-        h.push('<details class="panel fold" open><summary>51 个月三档目标坐标：去偏 +87.3% / 基线 +135.6% / 冲刺 +222%（第一目标 5,000 万 RMB）</summary><div>' +
+        // 4) 51个月纯自有本金复利坐标（v9.1.3 永续抽水归零：月供126.4万 + 年终奖52万 = 178.4万）
+        var rmTitle = rm.include_perp_sweep
+          ? "51 个月三源本金坐标：稳健 +50% / 去偏 +87.3% / 基线 +135.6%"
+          : "51 个月纯自有本金 178.4 万坐标（v9.1.3 永续抽水归零）：现实 +15% 至 +25% / 稳健 +50% / 去偏 +87.3% / 基线 +135.6%";
+        h.push('<details class="panel fold" open><summary>' + rmTitle + '</summary><div>' +
           '<div class="banner banner-wait" style="margin-top: 8px;">' + clean(rm.anti_chase_law || "") + '</div>' +
           '<div class="cards" style="margin-top: 12px;">' +
           (rm.milestones || []).filter(function (m) { return m.m >= 12; }).map(function (m) {
             var title = m.m === 51 ? "M51 终局（2031.03）" : ("M" + m.m + " 第" + (m.m / 12) + "年");
+            var r15 = m.reality15_wan;
+            var r25 = m.reality25_wan;
             var flr = m.floor50_wan;
             var cons = m.conservative_wan != null ? m.conservative_wan : m.base60_wan;
             var neut = m.neutral_wan != null ? m.neutral_wan : m.strong150_wan;
-            var opti = m.optimistic_wan != null ? m.optimistic_wan : m.north261_wan;
             var sweepTxt = m.perp_sweep_cum_wan ? (" + 抽水 " + fmt(m.perp_sweep_cum_wan, 0) + "万") : "";
-            return '<div class="card"><div class="row-between"><strong>' + title + '</strong><span class="muted num">场外本金 ' + fmt(m.cum_principal_wan, 1) + '万' + sweepTxt + '</span></div>' +
+            return '<div class="card"><div class="row-between"><strong>' + title + '</strong><span class="muted num">自有本金 ' + fmt(m.cum_principal_wan, 1) + '万' + sweepTxt + '</span></div>' +
               '<div class="list-rows" style="margin-top: 4px;">' +
-              (flr != null ? '<div><span class="muted">稳健底线（+50% 年化）</span><span class="num">' + fmt(flr, 1) + ' 万</span></div>' : '') +
+              (r15 != null ? '<div><span class="muted">现实底线（+15% 年化）</span><span class="num">' + fmt(r15, 1) + ' 万</span></div>' : '') +
+              (r25 != null ? '<div><span class="muted">优秀现实（+25% 年化）</span><span class="num">' + fmt(r25, 1) + ' 万</span></div>' : '') +
+              (flr != null ? '<div><span class="muted">稳健档（+50% 年化）</span><span class="num">' + fmt(flr, 1) + ' 万</span></div>' : '') +
               '<div><span class="muted">去偏档（+87.3% 年化）</span><span class="num">' + fmt(cons, 1) + ' 万</span></div>' +
-              '<div><span class="muted">基线档（+135.6% 年化）</span><span class="num">' + fmt(neut, 1) + ' 万</span></div>' +
-              '<div><span class="muted"><strong>冲刺 · 5,000万线（+222%）</strong></span><span class="num up"><strong>' + fmt(opti, 1) + ' 万</strong></span></div>' +
+              '<div><span class="muted"><strong>基线档（+135.6% 年化）</strong></span><span class="num up"><strong>' + fmt(neut, 1) + ' 万</strong></span></div>' +
               '</div></div>';
           }).join("") + '</div></div></details>');
 
