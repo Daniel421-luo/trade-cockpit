@@ -809,7 +809,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.5.1</span>
+        <span id="pill-ver" class="pill">v9.6.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1409,7 +1409,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.5.1", "pill");
+        setText("pill-ver", "v9.6.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2514,25 +2514,55 @@
         return out;
       }
 
-      function p5CalcInd(tb) {
+      function p5CalcInd(tb, opts) {
         var n = tb.length;
-        var e9 = new Array(n), e20 = new Array(n), e50 = new Array(n), atr = new Array(n), vma = new Array(n), swh = new Array(n), swl = new Array(n), trs = new Array(n);
+        var vw = !!(opts && opts.vw), atrFloor = !!(opts && opts.atrFloor), vFloor = (opts && opts.vFloor != null) ? Number(opts.vFloor) : 0.10;
+        var e9 = new Array(n), e20 = new Array(n), e50 = new Array(n), atr = new Array(n), vma = new Array(n), swh = new Array(n), swl = new Array(n), trs = new Array(n), qvs = new Array(n);
         var k9 = 2 / 10, k20 = 2 / 21, k50 = 2 / 51;
+        for (var qi = 0; qi < n; qi++) qvs[qi] = Math.max(0, Number(tb[qi].v || 0) * Number(tb[qi].c || 0));
+        function vwAvg(a, bIdx) {
+          var num = 0, den = 0, s = 0;
+          for (var jj = a; jj < bIdx; jj++) { num += tb[jj].c * qvs[jj]; den += qvs[jj]; s += tb[jj].c; }
+          return den > 0 ? (num / den) : (s / Math.max(1, bIdx - a));
+        }
         for (var i = 0; i < n; i++) {
           var b = tb[i];
           trs[i] = i === 0 ? (b.h - b.l) : Math.max(b.h - b.l, Math.abs(b.h - tb[i - 1].c), Math.abs(b.l - tb[i - 1].c));
-          if (i === 8) { var s9 = 0; for (var j = 0; j < 9; j++) s9 += tb[j].c; e9[i] = s9 / 9; }
-          else if (i > 8) e9[i] = b.c * k9 + e9[i - 1] * (1 - k9);
-          if (i === 19) { var s20 = 0; for (var j2 = 0; j2 < 20; j2++) s20 += tb[j2].c; e20[i] = s20 / 20; }
-          else if (i > 19) e20[i] = b.c * k20 + e20[i - 1] * (1 - k20);
-          if (i === 49) { var s50 = 0; for (var j5 = 0; j5 < 50; j5++) s50 += tb[j5].c; e50[i] = s50 / 50; }
-          else if (i > 49) e50[i] = b.c * k50 + e50[i - 1] * (1 - k50);
+          var relV = 1.0;
+          if (vw) {
+            var w0 = Math.max(0, i - 23), qSum = 0;
+            for (var qw = w0; qw <= i; qw++) qSum += qvs[qw];
+            var avgQv = qSum / Math.max(1, i + 1 - w0);
+            if (avgQv > 0) relV = Math.max(vFloor, Math.min(2.50, qvs[i] / avgQv));
+          }
+          var ke9 = vw ? Math.min(0.55, k9 * relV) : k9;
+          var ke20 = vw ? Math.min(0.50, k20 * relV) : k20;
+          var ke50 = vw ? Math.min(0.40, k50 * relV) : k50;
+          if (i === 8) { if (vw) e9[i] = vwAvg(0, 9); else { var s9 = 0; for (var j = 0; j < 9; j++) s9 += tb[j].c; e9[i] = s9 / 9; } }
+          else if (i > 8) e9[i] = b.c * ke9 + e9[i - 1] * (1 - ke9);
+          if (i === 19) { if (vw) e20[i] = vwAvg(0, 20); else { var s20 = 0; for (var j2 = 0; j2 < 20; j2++) s20 += tb[j2].c; e20[i] = s20 / 20; } }
+          else if (i > 19) e20[i] = b.c * ke20 + e20[i - 1] * (1 - ke20);
+          if (i === 49) { if (vw) e50[i] = vwAvg(0, 50); else { var s50 = 0; for (var j5 = 0; j5 < 50; j5++) s50 += tb[j5].c; e50[i] = s50 / 50; } }
+          else if (i > 49) e50[i] = b.c * ke50 + e50[i - 1] * (1 - ke50);
           if (i === 14) { var st = 0; for (var jt = 1; jt < 15; jt++) st += trs[jt]; atr[i] = st / 14; }
           else if (i > 14) atr[i] = (atr[i - 1] * 13 + trs[i]) / 14;
           if (i >= 19) { var sv = 0; for (var jv = i - 19; jv <= i; jv++) sv += tb[jv].v; vma[i] = sv / 20; }
           var hi = -Infinity, lo = Infinity;
           for (var js = Math.max(0, i - 5); js <= i; js++) { if (tb[js].h > hi) hi = tb[js].h; if (tb[js].l < lo) lo = tb[js].l; }
           swh[i] = hi; swl[i] = lo;
+        }
+        if (atrFloor && n >= 20) {
+          for (var ai = 14; ai < n; ai++) {
+            if (!(atr[ai] > 0)) continue;
+            var aw0 = Math.max(1, ai - 47), aqSum = 0;
+            for (var aq = aw0; aq <= ai; aq++) aqSum += qvs[aq];
+            var aAvg = aqSum / Math.max(1, ai + 1 - aw0);
+            if (aAvg > 0) {
+              var hSum = 0, hCnt = 0;
+              for (var aj = aw0; aj <= ai; aj++) { if (qvs[aj] >= aAvg) { hSum += trs[aj]; hCnt++; } }
+              if (hCnt >= 4 && (hSum / hCnt) > atr[ai]) atr[ai] = hSum / hCnt;
+            }
+          }
         }
         return { bars: tb, ema9: e9, ema20: e20, ema50: e50, atr14: atr, vol_ma20: vma, sw_hi6: swh, sw_lo6: swl };
       }
@@ -2571,7 +2601,9 @@
       function p5RecomputeCardFromTfs(card, b15, b1h, b4h, livePx) {
         if (!b15 || b15.length < 60 || !b1h || b1h.length < 55 || !b4h || b4h.length < 22 || !(livePx > 0)) return false;
         var nowMs = Date.now();
-        var ind15 = p5CalcInd(b15), ind1h = p5CalcInd(b1h), ind4h = p5CalcInd(b4h);
+        var isCryp = (card && String(card.market || "").toUpperCase() === "CRYPTO");
+        var vFl = isCryp ? 0.35 : 0.10;
+        var ind15 = p5CalcInd(b15), ind1h = p5CalcInd(b1h, { vw: true, atrFloor: true, vFloor: vFl }), ind4h = p5CalcInd(b4h, { vw: true, atrFloor: true, vFloor: vFl });
         var c1h = b1h.map(function (x) { return x.close_ts; });
         var c4h = b4h.map(function (x) { return x.close_ts; });
         var n15 = b15.length, i15 = n15 - 1, bLast = b15[i15];
@@ -3549,7 +3581,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.5.1): perp500").then(function (ud) {
+        }, "sync(mobile v9.6.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -4130,7 +4162,7 @@
           '<details class="fold" style="margin-top: 8px;"><summary>6 条核心纪律规则</summary>' +
           '<div class="muted" style="margin-top: 8px;">' +
           '1. 精简 5 标的池（v9.5.0 实盘重构）：绿灯双主力 ANT（24h $11.7亿·解除24:00禁过夜）+ SKHYNIX；黄灯辅助 NVDA（双向）+ XAU（Maker）；BTC 降权为观察·仅Maker；剔除 SNDK 与 TSLA。<br>' +
-          '2. 波动止损 + 双硬顶：止损 1.25×1h ATR（下限 0.45%）防15m洗盘，双锁单笔风险 ≤18U（破千切2%）且破千前名义 ≤$1,500，绝不逆势补仓。<br>' +
+          '2. 资金量权趋势 + 主盘止损尺（v9.6.0）：1h/4h 均线按成交额加权（谁掏钱多听谁的，不被白天薄盘拉歪）；防扫止损按主盘真实振幅托底（1.25×ATR），双锁单笔风险 ≤18U 且破千前名义 ≤$1,500。<br>' +
           '3. 多日 4H 波段三台阶（目标持仓 >8h）：+1.0R 止损提到 -0.5R 收半风 → +1.5R 脱离成本区再推保本 → +2.0R 起盯 4h EMA20 移动止损穿越回踩周期。<br>' +
           '4. 封杀失血时段 + 跨夜规则：全池 4H 完好均可跨夜（仅周末/节假日休市前必清防跳空）；硬禁 05:00–08:00 死水暗盘与 17:00–22:00 美股盘前假突破，只在韩盘 08:30–14:00 与美股常规盘 22:30–03:30 出手。<br>' +
           '5. 敞口与日熔断：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，日净亏达余额 4.0%（现 −' + fmt(lossStopDisp, 1) + ' U）或满 6 笔收工；与美股长线独立运行。<br>' +
