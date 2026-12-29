@@ -809,7 +809,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.5.0</span>
+        <span id="pill-ver" class="pill">v9.5.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1409,7 +1409,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.5.0", "pill");
+        setText("pill-ver", "v9.5.1", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2731,7 +2731,7 @@
         var rPx = Math.max(px * 0.0045, 1.25 * atr1h);
         var cb = P5_ENTRY_CALIB[sym] || [0.55, 1.20, 1.55, "1h EMA20/VWAP+15m滞涨", 0.55, 1.20, 1.55, "1h EMA20/VWAP+15m企稳"];
 
-        var lLo = e20_1h - 0.30 * atr1h, lHi = e20_1h + 0.75 * atr1h, lOv = e20_1h - 0.85 * atr1h;
+        var lLo = e20_1h - 0.35 * atr1h, lHi = e20_1h + 0.35 * atr1h, lOv = e20_1h - 0.85 * atr1h;
         if (vwap > 0 && vwap >= e20_1h - 0.50 * atr1h && vwap < lLo) lLo = vwap;
         var lLoR = p5RoundTick(Math.max(tick, lLo), tick);
         var lHiR = p5RoundTick(Math.max(lLoR + tick, lHi), tick);
@@ -2739,7 +2739,7 @@
         var lRef = (px >= lLoR && px <= lHiR) ? px : lHiR;
         var rrL = Math.round(Math.max(0, hiSw - lRef) / Math.max(1e-9, rPx) * 100) / 100;
 
-        var sLo = e20_1h - 0.75 * atr1h, sHi = e20_1h + 0.30 * atr1h, sOv = e20_1h + 0.85 * atr1h;
+        var sLo = e20_1h - 0.35 * atr1h, sHi = e20_1h + 0.35 * atr1h, sOv = e20_1h + 0.85 * atr1h;
         if (vwap > 0 && vwap > sHi && vwap <= e20_1h + 0.50 * atr1h) sHi = vwap;
         var sLoR = p5RoundTick(Math.max(tick, sLo), tick);
         var sHiR = p5RoundTick(Math.max(sLoR + tick, sHi), tick);
@@ -3549,7 +3549,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.5.0): perp500").then(function (ud) {
+        }, "sync(mobile v9.5.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
