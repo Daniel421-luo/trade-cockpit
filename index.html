@@ -809,7 +809,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.4.1</span>
+        <span id="pill-ver" class="pill">v9.5.0</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -865,7 +865,7 @@
       var p5CloseId = null;
       var p5EditId = null;
       var p5TopForm = null;
-      var p5PrefillSym = "SNDKUSDT";
+      var p5PrefillSym = "ANTUSDT";
       var p5RevMood = "按纪律执行";
       var p5ActiveTrendSym = null;
       var p5ActivePosId = null;
@@ -1127,11 +1127,13 @@
             }
             if (et.hm < 570) {
               var cd1 = (rthOpenMs - nowMs) / 60000;
-              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "PRE", market_closed: false, in_session: true, in_entry_window: bj.hm <= 23 * 60, is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: "美股盘前" + (early ? "·半日市" : ""), tone: early ? "warn" : "live", status_text: "美股盘前活跃窗 · 常规 " + mktFmtBj(rthOpenMs, bj.ymd) + " 开盘" + (early ? ("（" + early.name + "提前" + mktFmtBj(rthCloseMs, bj.ymd) + "收盘）") : ""), hours_bj: hrsBj, next_event_label: "常规开盘", next_event_bj: mktFmtBj(rthOpenMs, bj.ymd), countdown_text: mktFmtCd(cd1), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: "PRE", market_closed: false, in_session: true, in_entry_window: false, is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: "美股盘前·禁追" + (early ? "(半日)" : ""), tone: "warn", status_text: "美股盘前假突破禁开窗 · 等常规 " + mktFmtBj(rthOpenMs, bj.ymd) + " 开盘后再看" + (early ? ("（" + early.name + "提前" + mktFmtBj(rthCloseMs, bj.ymd) + "收盘）") : ""), hours_bj: hrsBj, next_event_label: "常规开盘", next_event_bj: mktFmtBj(rthOpenMs, bj.ymd), countdown_text: mktFmtCd(cd1), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
             }
             if (et.hm < rthCloseHm) {
               var cd2 = (rthCloseMs - nowMs) / 60000;
-              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: early ? "EARLY_RTH" : "RTH", market_closed: false, in_session: true, in_entry_window: (bj.hm >= 16 * 60 && bj.hm <= 23 * 60), is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: early ? "半日市盘中" : "美股盘中", tone: early ? "warn" : "live", status_text: (early ? ("美股半日市盘中（" + early.name + "）") : "美股常规盘中") + " · 收盘 " + mktFmtBj(rthCloseMs, bj.ymd), hours_bj: hrsBj, next_event_label: "常规收盘", next_event_bj: mktFmtBj(rthCloseMs, bj.ymd), countdown_text: mktFmtCd(cd2), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
+              var rthEndHm = Math.min(rthCloseHm - 30, 14 * 60 + 30);
+              var rthInEnt = (et.hm >= 570 && et.hm <= rthEndHm);
+              return { market: "US", market_name: "美股 (NYSE/Nasdaq)", short_name: "美股", tz_label: tzLbl, phase: early ? "EARLY_RTH" : "RTH", market_closed: false, in_session: true, in_entry_window: rthInEnt, is_early_close: !!early, is_holiday: false, holiday_name: early ? early.name : "", badge: early ? "半日市盘中" : (rthInEnt ? "美股常规盘" : "美股尾盘·观望"), tone: (early || !rthInEnt) ? "warn" : "live", status_text: (early ? ("美股半日市盘中（" + early.name + "）") : (rthInEnt ? "美股常规盘活跃窗（4H波段可跨夜）" : "美股常规尾盘（临近收盘禁新开）")) + " · 收盘 " + mktFmtBj(rthCloseMs, bj.ymd), hours_bj: hrsBj, next_event_label: "常规收盘", next_event_bj: mktFmtBj(rthCloseMs, bj.ymd), countdown_text: mktFmtCd(cd2), rth_open_bj: mktFmtBj(rthOpenMs, bj.ymd), rth_close_bj: mktFmtBj(rthCloseMs, bj.ymd) };
             }
             if (et.hm < postCloseHm && !tomOpen) {
               var cd3 = (nxtAtsMs - nowMs) / 60000;
@@ -1169,11 +1171,12 @@
           var kNxtD = (kOpen && kst.hm < kOpenHm) ? kst.ymd : mktNextKrxDay(kst.ymd);
           var kNxtDel = MKT_CAL_2026_2027.KRX.delayed_opens[kNxtD] || null;
           var kNxtOpenMs = mktLocalToUtcMs(kNxtD, kNxtDel ? kNxtDel.open_local : "09:00", "Asia/Seoul");
-          var kHrs = "常规 08:00-14:30（无午休 · 活跃窗 08:00-13:30）";
+          var kHrs = "常规 08:00-14:30（无午休 · 活跃窗 08:30-14:00）";
           if (kOpen && kst.hm >= kOpenHm && kst.hm < kCloseHm) {
             var kCloseMs = mktLocalToUtcMs(kst.ymd, "15:30", "Asia/Seoul");
-            var inEnt = kst.hm <= 14 * 60 + 30;
-            return { market: "KRX", market_name: "韩股 (KRX)", short_name: "韩股", tz_label: "KST (UTC+9)", phase: "RTH", market_closed: false, in_session: true, in_entry_window: inEnt, is_early_close: false, is_holiday: false, holiday_name: kDel ? kDel.name : "", badge: inEnt ? "KRX盘中" : "临近14:30截断", tone: inEnt ? "live" : "warn", status_text: inEnt ? "KRX盘中活跃窗（收盘 14:30）" : "KRX尾盘 · 临近 14:30 截断线", hours_bj: kHrs, next_event_label: "距收盘", next_event_bj: mktFmtBj(kCloseMs, bj.ymd), countdown_text: mktFmtCd((kCloseMs - nowMs) / 60000) };
+            var kFlush = kst.hm < (kOpenHm + 30);
+            var inEnt = (kst.hm >= (kOpenHm + 30) && kst.hm <= 15 * 60);
+            return { market: "KRX", market_name: "韩股 (KRX)", short_name: "韩股", tz_label: "KST (UTC+9)", phase: "RTH", market_closed: false, in_session: true, in_entry_window: inEnt, is_early_close: false, is_holiday: false, holiday_name: kDel ? kDel.name : "", badge: kFlush ? "KRX杀溢价·等08:30" : (inEnt ? "KRX盘中" : "KRX尾盘·观望"), tone: inEnt ? "live" : "warn", status_text: kFlush ? "KRX开盘前30m杀溢价禁开（08:30后解锁）" : (inEnt ? "KRX盘中活跃窗（08:30-14:00 · 4H波段可跨夜）" : "KRX尾盘 · 14:00后禁新开"), hours_bj: kHrs, next_event_label: "距收盘", next_event_bj: mktFmtBj(kCloseMs, bj.ymd), countdown_text: mktFmtCd((kCloseMs - nowMs) / 60000) };
           }
           var kPrevOpen = mktIsKrxOpenDay(mktAddDays(kst.ymd, -1));
           if (!kOpen || (kst.hm >= kCloseHm && !kTomOpen) || (kst.hm < kOpenHm && !kPrevOpen)) {
@@ -1225,12 +1228,19 @@
           var nxtHaltD = (ct.wd === 6 || ct.hm >= 17 * 60) ? cTom : ct.ymd;
           var nhEar = eCls[nxtHaltD] || null;
           var nxtHaltMs = mktLocalToUtcMs(nxtHaltD, nhEar ? nhEar.halt_local : "16:00", "America/Chicago");
-          var cInEnt = bj.hm >= 17 * 60 && bj.hm <= 23 * 60;
-          return { market: "COMEX", market_name: "黄金 (COMEX)", short_name: "黄金", tz_label: isDstC ? "CDT (夏令)" : "CST (冬令)", phase: cEar ? "EARLY_RTH" : "RTH", market_closed: false, in_session: bj.hm >= 17 * 60, in_entry_window: cInEnt, is_early_close: !!cEar, is_holiday: false, holiday_name: cEar ? cEar.name : "", badge: cEar ? "半日市" : (cInEnt ? "晚盘活跃" : "黄金交易中"), tone: cEar ? "warn" : (cInEnt ? "live" : "muted"), status_text: (cEar ? ("COMEX黄金（" + cEar.name + "）") : "COMEX黄金交易中") + " · 下次休盘 " + mktFmtBj(nxtHaltMs, bj.ymd), hours_bj: cHrs, next_event_label: cEar ? "提前收盘" : "下次休盘", next_event_bj: mktFmtBj(nxtHaltMs, bj.ymd), countdown_text: mktFmtCd((nxtHaltMs - nowMs) / 60000) };
+          var cInEnt = (bj.hm >= 22 * 60 || bj.hm <= 3 * 60 + 30);
+          var cBlk = (bj.hm >= 5 * 60 && bj.hm < 8 * 60) || (bj.hm >= 17 * 60 && bj.hm < 22 * 60);
+          return { market: "COMEX", market_name: "黄金 (COMEX)", short_name: "黄金", tz_label: isDstC ? "CDT (夏令)" : "CST (冬令)", phase: cEar ? "EARLY_RTH" : "RTH", market_closed: false, in_session: cInEnt, in_entry_window: cInEnt, is_early_close: !!cEar, is_holiday: false, holiday_name: cEar ? cEar.name : "", badge: cEar ? "半日市" : (cInEnt ? "美盘活跃" : (cBlk ? "假突破禁开" : "黄金观望")), tone: (cEar || cBlk) ? "warn" : (cInEnt ? "live" : "muted"), status_text: (cEar ? ("COMEX黄金（" + cEar.name + "）") : (cInEnt ? "黄金美盘活跃窗（22:00-03:30 · 仅Maker）" : (cBlk ? "黄金假突破/暗盘禁开窗 · 等22:00美盘" : "COMEX黄金交易中（非主窗观望）"))) + " · 下次休盘 " + mktFmtBj(nxtHaltMs, bj.ymd), hours_bj: cHrs, next_event_label: cEar ? "提前收盘" : "下次休盘", next_event_bj: mktFmtBj(nxtHaltMs, bj.ymd), countdown_text: mktFmtCd((nxtHaltMs - nowMs) / 60000) };
         }
 
         var usSt = p5EvalMarketStatus("US", now);
-        return { market: "CRYPTO", market_name: "加密 (BTC)", short_name: "加密", tz_label: "24×7 全年无休", phase: "OPEN_24H", market_closed: false, in_session: true, in_entry_window: true, is_early_close: false, is_holiday: false, holiday_name: "", badge: usSt.market_closed ? "24h交易·薄盘" : "24h交易", tone: "live", status_text: usSt.market_closed ? "24h正常交易（美股休市·机构偏薄严守止损）" : "24h正常交易（全年无休 · 晚盘活跃 17:00-23:00）", hours_bj: "7×24h 全年无休（核心波段窗 17:00-23:00）", next_event_label: "休市", next_event_bj: "全年无休", countdown_text: "24h" };
+        var btcInEnt = (bj.hm >= 8 * 60 + 30 && bj.hm <= 16 * 60 + 30) || (bj.hm >= 22 * 60) || (bj.hm <= 3 * 60 + 30);
+        var btcDead = (bj.hm >= 5 * 60 && bj.hm < 8 * 60);
+        var btcPre = (bj.hm >= 17 * 60 && bj.hm < 22 * 60);
+        var btcBadge = btcDead ? "05-08暗盘禁开" : (btcPre ? "17-22盘前禁开" : (!btcInEnt ? "过渡时段·观望" : (usSt.market_closed ? "24h·薄盘Maker" : "24h·仅Maker")));
+        var btcTone = (btcDead || btcPre) ? "warn" : (btcInEnt ? "live" : "muted");
+        var btcTxt = btcDead ? "05:00-08:00 死水暗盘禁开（实证胜率18%）· 等08:30后仅Maker挂单" : (btcPre ? "17:00-22:00 美股盘前假突破禁开 · 等22:00常规盘仅Maker挂单" : (!btcInEnt ? "非核心波段窗 · 仅观察，禁Taker追单" : ("24h波段窗（仅Maker限价拿>8h波段，单笔名义≤$1,500）" + (usSt.market_closed ? " · 美股休市偏薄" : ""))));
+        return { market: "CRYPTO", market_name: "加密 (BTC)", short_name: "加密", tz_label: "24×7 全年无休", phase: "OPEN_24H", market_closed: false, in_session: true, in_entry_window: btcInEnt, is_early_close: false, is_holiday: false, holiday_name: "", badge: btcBadge, tone: btcTone, status_text: btcTxt, hours_bj: "7×24h（仅开放 08:30-16:30 / 22:00-03:30 · 封杀05-08与17-22）", next_event_label: "休市", next_event_bj: "全年无休", countdown_text: "24h" };
       }
 
       function p5UpcomingMarketEvents(daysAhead, nowDate) {
@@ -1399,7 +1409,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.4.1", "pill");
+        setText("pill-ver", "v9.5.0", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2097,10 +2107,12 @@
         var dirNorm = String(dir || "LONG").toUpperCase();
         var want = dirNorm === "LONG" ? "BULL" : "BEAR";
         var opp = dirNorm === "LONG" ? "BEAR" : "BULL";
-        var maxLev = Number((c && c.max_leverage) || (normSym === "XAUUSDT" ? 35 : ((normSym === "BTCUSDT" || normSym === "TSLAUSDT" || normSym === "NVDAUSDT") ? 15 : 10)));
+        var maxLev = Number((c && c.max_leverage) || (normSym === "XAUUSDT" ? 20 : 10));
         if (!(Number(sl) > 0)) fl.push("未设止损");
         if (lev > maxLev) fl.push("杠杆超" + maxLev + "x");
         if (margin > 100) fl.push("单笔超100U");
+        var eqNowF = Number((led && led.equity_u) || 500);
+        if (eqNowF < 1000 && (margin * lev) > 1600) fl.push("名义超$1500");
         if (tier === "red") fl.push("红灯标的开仓");
         else if (tier === "custom") fl.push("池外自选合约");
         if (dayCntBefore >= 6) {
@@ -2540,7 +2552,8 @@
         var minSlPct = Math.max(0.45, Math.round(1.25 * atr1hPct * 100) / 100);
         var mLev = Number(maxLev || 10);
         var maxLossMgnPct = (riskBud / Math.max(1, baseMgn)) * 100;
-        var safeLev = Math.min(mLev, Math.max(1, Math.floor(maxLossMgnPct / minSlPct)));
+        var notCapLev = eq < 1000 ? Math.max(1, Math.floor(1500 / Math.max(1, baseMgn))) : mLev;
+        var safeLev = Math.min(mLev, notCapLev, Math.max(1, Math.floor(maxLossMgnPct / minSlPct)));
         var estLossU = Math.round(baseMgn * safeLev * minSlPct / 100.0 * 10) / 10;
         var rPx = px * (minSlPct / 100);
         return {
@@ -2679,7 +2692,7 @@
           if (b1h[w48].l < lo48) lo48 = b1h[w48].l;
         }
         card.entry_guide = p5ComputeEntryGuide(card.sym, tick, livePx, atr1h, e20_1h, vwapCur, hi4w, lo4w, h4Obj.dir, m15Obj.dir, h1Obj.dir, kl.support, kl.resistance, hi48, lo48, kl.ema20_4h);
-        card.sl_guide = p5ComputeSlGuide(tick, livePx, atr1h, card.max_leverage || (card.sym === "XAUUSDT" ? 35 : ((card.sym === "BTCUSDT" || card.sym === "TSLAUSDT" || card.sym === "NVDAUSDT") ? 15 : 10)));
+        card.sl_guide = p5ComputeSlGuide(tick, livePx, atr1h, card.max_leverage || (card.sym === "XAUUSDT" ? 20 : 10));
         card.sniper = p5BuildSniper(card, livePx, card.grade_info, card.entry_guide, card.sl_guide, liveMkt);
         card.metrics = {
           range_pos_pct: Math.round(Math.max(0, Math.min(100, (livePx - kl.support) / Math.max(1e-6, kl.resistance - kl.support) * 100)) * 10) / 10,
@@ -3536,7 +3549,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.4.1): perp500").then(function (ud) {
+        }, "sync(mobile v9.5.0): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -4116,12 +4129,12 @@
           (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已破 1,000 U（超额 ' + fmt(disc.sweep_u, 0) + ' U）：单笔止损已切净值 2.0%（' + fmt(riskBudDisp, 1) + ' U）；净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股</div>') : '') +
           '<details class="fold" style="margin-top: 8px;"><summary>6 条核心纪律规则</summary>' +
           '<div class="muted" style="margin-top: 8px;">' +
-          '1. 高赔率入场（实证 2.87:1 / PF 2.34）：只做 A级三周期共振 + 回踩 1h EMA20 锚点带 + 48h区间不追高(≤70%多/≥30%空) + 结构赔率 ≥ 1.5R；满足条件顶部和 Bark 自动跳出狙击提醒。<br>' +
-          '2. 波动止损+动态杠杆：止损宽设 1.25×1h ATR（下限 0.45%）防15m洗盘，按单笔风险 ≤18U（破千U切权益 2.0%）自动反推安全杠杆，无论止损宽窄亏额恒定、绝不逆势补仓。<br>' +
-          '3. 大波段三台阶吃大肉：+1.0R 止损提到 -0.5R 收半风（绝不贴死成本防回踩扫飞）→ +1.5R 脱离成本区再推保本（整仓留着不早平半）→ +2.0R 起盯 4h EMA20 收盘移动止损穿越回踩周期。<br>' +
-          '4. 跨夜与截断：深盘标的（海力士/闪迪/NVDA/TSLA/BTC/黄金）设好硬止损且 4H 趋势完好即可跨夜吃波段；仅 ANT 浅盘（24:00）与周五/节假日休市前必清防跳空。<br>' +
+          '1. 精简 5 标的池（v9.5.0 实盘重构）：绿灯双主力 ANT（24h $11.7亿·解除24:00禁过夜）+ SKHYNIX；黄灯辅助 NVDA（双向）+ XAU（Maker）；BTC 降权为观察·仅Maker；剔除 SNDK 与 TSLA。<br>' +
+          '2. 波动止损 + 双硬顶：止损 1.25×1h ATR（下限 0.45%）防15m洗盘，双锁单笔风险 ≤18U（破千切2%）且破千前名义 ≤$1,500，绝不逆势补仓。<br>' +
+          '3. 多日 4H 波段三台阶（目标持仓 >8h）：+1.0R 止损提到 -0.5R 收半风 → +1.5R 脱离成本区再推保本 → +2.0R 起盯 4h EMA20 移动止损穿越回踩周期。<br>' +
+          '4. 封杀失血时段 + 跨夜规则：全池 4H 完好均可跨夜（仅周末/节假日休市前必清防跳空）；硬禁 05:00–08:00 死水暗盘与 17:00–22:00 美股盘前假突破，只在韩盘 08:30–14:00 与美股常规盘 22:30–03:30 出手。<br>' +
           '5. 敞口与日熔断：同时持仓 ≤ 3 笔，AI 链同向 ≤ 2 笔，日净亏达余额 4.0%（现 −' + fmt(lossStopDisp, 1) + ' U）或满 6 笔收工；与美股长线独立运行。<br>' +
-          '6. 休市铁律：周末及美股/韩股/黄金法定节假日底层现货休市期间硬锁「休市·禁开」，4H均线为滞后残留严禁开单；周末仅 BTC 24h 可做。' +
+          '6. 休市铁律：周末及美股/韩股/黄金法定节假日底层现货休市期间硬锁「休市·禁开」，4H均线为滞后残留严禁开单。' +
           '</div></details></details>');
 
         // 4.2 全球市场开收盘与 2026-2027 节假日时钟（放后面 · 默认折叠，摘要直显四市状态）
@@ -4143,10 +4156,10 @@
           (mUpEvents.length ? ('<div class="banner banner-wait" style="margin-top: 10px;">近期休市/半日市预警：' + mUpEvents.map(function (ev) { return esc(ev.summary); }).join(" ｜ ") + '</div>') : '') +
           '<details class="fold" style="margin-top: 8px;"><summary>2026–2027 精确开收盘时间表与法定节假日一览</summary>' +
           '<div class="table-wrap" style="margin-top: 8px;"><table><thead><tr><th>市场</th><th>适用标的</th><th>冬令时（北京时间）</th><th>夏令时（北京时间）</th><th>禁开休市规则</th></tr></thead><tbody>' +
-          '<tr><td><strong>美股 NYSE/Nasdaq</strong></td><td>SNDK / NVDA / TSLA / ANT</td><td>夜盘 09:00 · 盘前 17:00 · 常规 22:30–次日05:00 · 盘后 05:00–09:00</td><td>夜盘 08:00 · 盘前 16:00 · 常规 21:30–次日04:00 · 盘后 04:00–08:00</td><td>周五/节前常规收盘起至下个交易日夜盘重开（09:00/08:00）全锁禁开；半日市提前至 02:00/01:00 收盘</td></tr>' +
-          '<tr><td><strong>韩股 KRX</strong></td><td>SKHYNIX</td><td>盘前 07:30 · 常规 08:00–14:30（无午休 · 活跃窗 08:00–13:30）</td><td>全年固定（韩国无夏令时，恒比北京快1h）</td><td>周五/节前 14:30 收盘起至下个交易日 08:00 开盘全锁禁开；新年首日 09:00 延迟开盘</td></tr>' +
-          '<tr><td><strong>黄金 COMEX</strong></td><td>XAU</td><td>周一 07:00 开盘 ~ 周六 06:00 收盘（周二至五 06:00–07:00 维护1h）</td><td>周一 06:00 开盘 ~ 周六 05:00 收盘（周二至五 05:00–06:00 维护1h）</td><td>周六收盘至周一开盘、圣诞/元旦/受难日全休、平安夜/跨年夜无夜盘期间全锁禁开</td></tr>' +
-          '<tr><td><strong>加密 Crypto</strong></td><td>BTC</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>7×24 全年无休（核心晚盘 17:00–23:00）</td><td>不休市（美股休市期间标注机构偏薄，正常出 A/B/C 评级）</td></tr>' +
+          '<tr><td><strong>美股 NYSE/Nasdaq</strong></td><td>ANT / NVDA</td><td>常规活跃窗 22:30–03:30（盘前 17:00–22:30 假突破禁开 · 4H完好可跨夜）</td><td>常规活跃窗 21:30–02:30（盘前 16:00–21:30 禁开）</td><td>周五/节前常规收盘起至下个交易日夜盘重开全锁禁开；半日市提前收盘</td></tr>' +
+          '<tr><td><strong>韩股 KRX</strong></td><td>SKHYNIX</td><td>常规 08:00–14:30（08:00–08:30 杀溢价禁开 · 活跃窗 08:30–14:00 · 可跨夜）</td><td>全年固定（韩国无夏令时，恒比北京快1h）</td><td>周五/节前 14:30 收盘起至下个交易日 08:00 开盘全锁禁开；新年首日 09:00 延迟开盘</td></tr>' +
+          '<tr><td><strong>黄金 COMEX</strong></td><td>XAU</td><td>美盘活跃窗 22:00–03:30（仅Maker · 禁05-08与17-22 · 每日06:00–07:00维护）</td><td>美盘活跃窗 21:00–02:30（每日05:00–06:00维护）</td><td>周六收盘至周一开盘、圣诞/元旦/受难日全休、平安夜/跨年夜无夜盘期间全锁禁开</td></tr>' +
+          '<tr><td><strong>加密 Crypto</strong></td><td>BTC</td><td>7×24（仅开放 08:30–16:30 / 22:00–03:30 · 仅Maker · 封杀05-08与17-22）</td><td>7×24（同冬令 · 仅Maker挂单拿>8h波段）</td><td>不休市（但硬锁 05:00–08:00 死水暗盘与 17:00–22:00 盘前假突破）</td></tr>' +
           '</tbody></table></div>' +
           '<div class="muted" style="margin-top: 8px; font-size: 14px; line-height: 1.6;">' +
           '<strong>夏令时切换</strong>：2026年 03-08 ~ 11-01 ｜ 2027年 03-14 ~ 11-07（自动切换，无需手动改表）。<br>' +
@@ -4219,7 +4232,7 @@
         if (fTopOpen) {
           fTopOpen.addEventListener("submit", function (ev) {
             ev.preventDefault();
-            p5PrefillSym = p5NormSym($("p5t-sym").value || "SNDKUSDT");
+            p5PrefillSym = p5NormSym($("p5t-sym").value || "ANTUSDT");
             mutatePerp500({
               action: "open", sym: p5PrefillSym, direction: $("p5t-dir").value,
               entry_price: Number($("p5t-px").value || 0), margin_u: $("p5t-mgn").value,
@@ -4994,10 +5007,10 @@
           "生成时间（北京）：" + bjIso(bjNow()).replace("T", " "),
           "",
           "## 核心武器与纪律底座",
-          "- 选股漏斗(v8.0)：每周扫全美股 7,300+ 只（含跨界无偏高增池），硬卡市值 $15亿~$2,500亿、日成交额 ≥$2,500万、上市满40天；解除存储/老龙头1.5年5x永久拉黑（仅拦截当下垂直吹泡，允许洗盘后抓二浪）；接入Yahoo实时财报(营收/EPS/毛利率/4季超预期) + 机构望远镜(30天盈利预期上调/下调投票比、距财报<=5天禁开新仓红灯、6-8个月期权实测价差>18%预警、空头比例)；周中防雷红线-12%。",
+          "- 选股漏斗(v9.1.4)：每周扫全美股 7,300+ 只（含跨界无偏高增池），硬卡市值 $15亿~$4,500亿、日成交额 ≥$2,500万、上市满40天；解除存储/老龙头1.5年5x永久拉黑（仅拦截当下垂直吹泡，允许洗盘后抓二浪）；接入Yahoo实时财报(营收/EPS/毛利率/4季超预期) + 机构望远镜(30天盈利预期上调/下调投票比、距财报<=5天禁开新仓红灯、6-8个月期权实测价差>18%预警、空头比例)；周中防雷红线-12%。",
           "- 第 1 阶（右侧试错）：集中最多 2 仓 1x 正股（各 50%），跌破 -9% 或破 MA50×0.96 快刀止损；满 20 交易日涨幅 <+10% 汰弱留强。",
           "- 第 2 阶（主升点火与锁利）：浮盈 ≥+20% 屏蔽 20 日均线洗盘，在 Firstrade 切 7 个月 0.78×现价深度实值 Call（留 10%–15% 现金垫）；+40% 抽 15% 锁现推保本；+75% 向上移仓抽 20%（破 1,000/1,500/3,000 万单向降波锁）；收盘破 50 日均线缓冲区全清。",
-          "- 第 3 级（币安永续）：与美股长线独立运行，4H+1H+15M 波段沙盒，单日净亏 4.0% 熔断、未平半 24:00 必清（仅平半余仓保本过夜，ANT 全清）、破 1,000 U 切 2.0% 动态止损。",
+          "- 第 3 级（币安永续 v9.5.0）：与美股长线独立运行，精简 5 标的（ANT/SKHYNIX 绿灯主力 + NVDA/XAU + BTC 仅Maker），4H 多日波段可跨夜，硬封 05:00–08:00 与 17:00–22:00 假突破，破千前单笔名义 ≤$1,500 / 亏损 ≤18U，单日净亏 4.0% 熔断。",
           "",
           "## 当前状态",
           "- 今晚动作：" + ((reg.tonight && reg.tonight.headline) || reg.gear_title || ""),
