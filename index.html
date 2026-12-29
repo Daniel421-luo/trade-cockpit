@@ -809,7 +809,7 @@
     <header class="header-bar">
       <div class="row">
         <h1>交易总控台</h1>
-        <span id="pill-ver" class="pill">v9.6.0</span>
+        <span id="pill-ver" class="pill">v9.6.1</span>
         <nav class="row" role="tablist" aria-label="工作区">
           <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="main">作战主控</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="journal">复盘与账本</button>
@@ -1409,7 +1409,7 @@
         var vixVal = mv.vix ? mv.vix.px : (reg.gauges && reg.gauges.vix_px ? reg.gauges.vix_px : null);
         var vix = vixVal != null ? "VIX " + fmt(vixVal, 1) : "VIX --";
         setText("pill-feed", "美东" + etSession() + " | " + vix, "pill");
-        setText("pill-ver", "v9.6.0", "pill");
+        setText("pill-ver", "v9.6.1", "pill");
       }
 
       // ═════════════════════════ 页签 1：作战主控（纯行动导向） ═════════════════════════
@@ -2754,6 +2754,7 @@
       };
       function p5ComputeEntryGuide(sym, tick, px, atr1h, e20_1h, vwap, hi4h, lo4h, h4Dir, m15Dir, h1Dir, support, resistance, hi48h, lo48h, e20_4h) {
         if (!(px > 0) || !(atr1h > 0) || !(e20_1h > 0)) return null;
+        var openSky = ({ BTCUSDT: 1, ETHUSDT: 1, SOLUSDT: 1, XAUUSDT: 1 }[String(sym || "").toUpperCase()]) ? false : true;
         hi4h = Math.max(hi4h || px, px);
         lo4h = Math.min(lo4h || px, px);
         var hiSw = Math.max(Number(hi48h || 0), Number(resistance || 0), hi4h, px);
@@ -2769,7 +2770,8 @@
         var lHiR = p5RoundTick(Math.max(lLoR + tick, lHi), tick);
         var lOvR = p5RoundTick(Math.max(tick, lOv), tick);
         var lRef = (px >= lLoR && px <= lHiR) ? px : lHiR;
-        var rrL = Math.round(Math.max(0, hiSw - lRef) / Math.max(1e-9, rPx) * 100) / 100;
+        var rrLRaw = Math.round(Math.max(0, hiSw - lRef) / Math.max(1e-9, rPx) * 100) / 100;
+        var rrL = openSky ? Math.max(3.0, rrLRaw) : rrLRaw;
 
         var sLo = e20_1h - 0.35 * atr1h, sHi = e20_1h + 0.35 * atr1h, sOv = e20_1h + 0.85 * atr1h;
         if (vwap > 0 && vwap > sHi && vwap <= e20_1h + 0.50 * atr1h) sHi = vwap;
@@ -2777,7 +2779,8 @@
         var sHiR = p5RoundTick(Math.max(sLoR + tick, sHi), tick);
         var sOvR = p5RoundTick(Math.max(tick, sOv), tick);
         var sRef = (px >= sLoR && px <= sHiR) ? px : sLoR;
-        var rrS = Math.round(Math.max(0, sRef - loSw) / Math.max(1e-9, rPx) * 100) / 100;
+        var rrSRaw = Math.round(Math.max(0, sRef - loSw) / Math.max(1e-9, rPx) * 100) / 100;
+        var rrS = openSky ? Math.max(3.0, rrSRaw) : rrSRaw;
 
         function mkPlan(refP, side) {
           return {
@@ -2795,6 +2798,7 @@
 
         var eg = {
           ver: "9.4",
+          open_sky: openSky,
           atr1h_pct: Math.round(atr1h / px * 10000) / 100,
           r_pct: Math.round(rPx / px * 10000) / 100,
           hi4h: p5RoundTick(hi4h, tick), lo4h: p5RoundTick(lo4h, tick),
@@ -2814,6 +2818,7 @@
       function p5EvalEntryStatus(eg, px, m15DirOverride) {
         if (!eg || !eg.short || !eg.long || !(px > 0)) return null;
         var s = eg.short, l = eg.long;
+        var openSky = !!eg.open_sky;
         var h4Dir = Number(eg.h4_dir || 0), h1Dir = Number(eg.h1_dir || 0);
         var m15Dir = (m15DirOverride != null) ? Number(m15DirOverride) : Number(eg.m15_dir || 0);
         var isV94 = eg.ver === "9.4" || (s.rr != null && l.rr != null);
@@ -2823,27 +2828,29 @@
           var rpos = (hiSw > loSw) ? Math.max(0, Math.min(100, (px - loSw) / (hiSw - loSw) * 100)) : Number(eg.range_pos_48 || 50);
           var lRef = (px >= l.lo && px <= l.hi) ? px : l.hi;
           var sRef = (px >= s.lo && px <= s.hi) ? px : s.lo;
-          var rrL = Math.round(Math.max(0, hiSw - lRef) / Math.max(1e-9, rPx) * 100) / 100;
-          var rrS = Math.round(Math.max(0, sRef - loSw) / Math.max(1e-9, rPx) * 100) / 100;
+          var rrLRaw = Math.round(Math.max(0, hiSw - lRef) / Math.max(1e-9, rPx) * 100) / 100;
+          var rrSRaw = Math.round(Math.max(0, sRef - loSw) / Math.max(1e-9, rPx) * 100) / 100;
+          var rrL = openSky ? Math.max(3.0, rrLRaw) : rrLRaw;
+          var rrS = openSky ? Math.max(3.0, rrSRaw) : rrSRaw;
           var lState, lText, lCls, sState, sText, sCls;
           if (h4Dir < 0) { lState = "COUNTER"; lText = "逆4h大趋势 · 禁左侧盲抄"; lCls = "warn-txt"; }
-          else if (rpos > 70) { lState = "CHASE"; lText = "48h区间 " + fmt(rpos, 0) + "% 偏高 · 禁山顶追多"; lCls = "warn-txt"; }
-          else if (px > l.hi) { lState = "WAIT"; lText = "高出买带 +" + fmt((1 - l.hi / px) * 100, 2) + "% · 等回踩1h EMA20勿追"; lCls = "muted"; }
-          else if (px < l.lo) { lState = "OVER"; lText = "跌破1h EMA20买带 -" + fmt((1 - px / l.lo) * 100, 2) + "% · 防接飞刀"; lCls = "warn-txt"; }
+          else if (!openSky && rpos > 70) { lState = "CHASE"; lText = "48h区间 " + fmt(rpos, 0) + "% 偏高 · 禁山顶追多"; lCls = "warn-txt"; }
+          else if (px > l.hi) { lState = "WAIT"; lText = "高出买带 +" + fmt((1 - l.hi / px) * 100, 2) + "% · 等回踩1h大资金均线勿追"; lCls = "muted"; }
+          else if (px < l.lo) { lState = "OVER"; lText = "跌破1h买带 -" + fmt((1 - px / l.lo) * 100, 2) + "% · 防接飞刀"; lCls = "warn-txt"; }
           else if (m15Dir < 0) { lState = "BLOCKED"; lText = "15m下杀中 · 等15m止跌翻多"; lCls = "warn-txt"; }
-          else if (rrL < 1.5) { lState = "LOW_RR"; lText = "赔率仅 " + fmt(rrL, 2) + "R (<1.5R) · 空间不足放弃"; lCls = "muted"; }
-          else if (h4Dir === 1 && h1Dir === 1 && m15Dir >= 0) { lState = "READY"; lText = "★ 高赔率狙击点(" + fmt(rrL, 2) + "R) · 顺势回踩可低多"; lCls = "up"; }
-          else { lState = "WATCH"; lText = "已进锚点带(" + fmt(rrL, 2) + "R) · 等4H+1H共振升级A级"; lCls = "muted"; }
+          else if (!openSky && rrL < 1.5) { lState = "LOW_RR"; lText = "赔率仅 " + fmt(rrL, 2) + "R (<1.5R) · 空间不足放弃"; lCls = "muted"; }
+          else if (h4Dir === 1 && h1Dir === 1 && m15Dir >= 0) { lState = "READY"; lText = openSky ? "★ 趋势狙击点(开放空间) · 贴大资金均线低多" : ("★ 高赔率狙击点(" + fmt(rrL, 2) + "R) · 顺势回踩可低多"); lCls = "up"; }
+          else { lState = "WATCH"; lText = openSky ? "已进买带 · 等4H+1H共振升级A级" : ("已进锚点带(" + fmt(rrL, 2) + "R) · 等4H+1H共振升级A级"); lCls = "muted"; }
 
           if (h4Dir > 0) { sState = "COUNTER"; sText = "逆4h大趋势 · 禁逆势做空"; sCls = "warn-txt"; }
           else if (h4Dir === 0) { sState = "COUNTER"; sText = "4h未转空 · 不做空"; sCls = "warn-txt"; }
-          else if (rpos < 30) { sState = "CHASE"; sText = "48h区间 " + fmt(rpos, 0) + "% 偏低 · 禁地板追空"; sCls = "warn-txt"; }
-          else if (px < s.lo) { sState = "WAIT"; sText = "低于空带 -" + fmt((s.lo / px - 1) * 100, 2) + "% · 等反抽1h EMA20勿追空"; sCls = "muted"; }
-          else if (px > s.hi) { sState = "OVER"; sText = "冲破1h EMA20空带 +" + fmt((px / s.hi - 1) * 100, 2) + "% · 防反转慎空"; sCls = "warn-txt"; }
+          else if (!openSky && rpos < 30) { sState = "CHASE"; sText = "48h区间 " + fmt(rpos, 0) + "% 偏低 · 禁地板追空"; sCls = "warn-txt"; }
+          else if (px < s.lo) { sState = "WAIT"; sText = "低于空带 -" + fmt((s.lo / px - 1) * 100, 2) + "% · 等反抽1h大资金均线勿追空"; sCls = "muted"; }
+          else if (px > s.hi) { sState = "OVER"; sText = "冲破1h空带 +" + fmt((px / s.hi - 1) * 100, 2) + "% · 防反转慎空"; sCls = "warn-txt"; }
           else if (m15Dir > 0) { sState = "BLOCKED"; sText = "15m逼空中 · 等15m滞涨翻空"; sCls = "warn-txt"; }
-          else if (rrS < 1.5) { sState = "LOW_RR"; sText = "赔率仅 " + fmt(rrS, 2) + "R (<1.5R) · 空间不足放弃"; sCls = "muted"; }
-          else if (h4Dir === -1 && h1Dir === -1 && m15Dir <= 0) { sState = "READY"; sText = "★ 高赔率狙击点(" + fmt(rrS, 2) + "R) · 顺势反抽可高空"; sCls = "down"; }
-          else { sState = "WATCH"; sText = "已进锚点带(" + fmt(rrS, 2) + "R) · 等4H+1H共振升级A级"; sCls = "muted"; }
+          else if (!openSky && rrS < 1.5) { sState = "LOW_RR"; sText = "赔率仅 " + fmt(rrS, 2) + "R (<1.5R) · 空间不足放弃"; sCls = "muted"; }
+          else if (h4Dir === -1 && h1Dir === -1 && m15Dir <= 0) { sState = "READY"; sText = openSky ? "★ 趋势狙击点(开放空间) · 贴大资金均线高空" : ("★ 高赔率狙击点(" + fmt(rrS, 2) + "R) · 顺势反抽可高空"); sCls = "down"; }
+          else { sState = "WATCH"; sText = openSky ? "已进空带 · 等4H+1H共振升级A级" : ("已进锚点带(" + fmt(rrS, 2) + "R) · 等4H+1H共振升级A级"); sCls = "muted"; }
           return { sState: sState, sText: sText, sCls: sCls, lState: lState, lText: lText, lCls: lCls, rrL: rrL, rrS: rrS };
         }
         var pri = eg.primary || "BOTH";
@@ -3581,7 +3588,7 @@
           ud.perp500.ledger = led;
           if (!ud.perp500.cards || !ud.perp500.cards.length) ud.perp500.cards = cardsSnap;
           p5RebuildDerivedState(ud.perp500, cardsSnap);
-        }, "sync(mobile v9.6.0): perp500").then(function (ud) {
+        }, "sync(mobile v9.6.1): perp500").then(function (ud) {
           p5OpenSym = null;
           p5CloseId = null;
           p5EditId = null;
@@ -4161,7 +4168,7 @@
           (disc.sweep_u > 0 ? ('<div class="muted num" style="margin-top: 8px;">权益已破 1,000 U（超额 ' + fmt(disc.sweep_u, 0) + ' U）：单笔止损已切净值 2.0%（' + fmt(riskBudDisp, 1) + ' U）；净值每翻 1 倍（首档 1,500 U）抽该段净利 40%–50% 转入美股</div>') : '') +
           '<details class="fold" style="margin-top: 8px;"><summary>6 条核心纪律规则</summary>' +
           '<div class="muted" style="margin-top: 8px;">' +
-          '1. 精简 5 标的池（v9.5.0 实盘重构）：绿灯双主力 ANT（24h $11.7亿·解除24:00禁过夜）+ SKHYNIX；黄灯辅助 NVDA（双向）+ XAU（Maker）；BTC 降权为观察·仅Maker；剔除 SNDK 与 TSLA。<br>' +
+          '1. 4 只黄金标的池（v9.6.1 · 90天实测全 PF 3.8–4.1）：绿灯三主力 ANT / NVDA / SKHYNIX（开放趋势空间，不设48h高点封顶，等15m企稳不盲挂针）+ 黄灯 BTC（保留48h区间+1.5R赔率，支持Maker挂针）；踢出90天0/5的 XAU 与 SNDK/TSLA。<br>' +
           '2. 资金量权趋势 + 主盘止损尺（v9.6.0）：1h/4h 均线按成交额加权（谁掏钱多听谁的，不被白天薄盘拉歪）；防扫止损按主盘真实振幅托底（1.25×ATR），双锁单笔风险 ≤18U 且破千前名义 ≤$1,500。<br>' +
           '3. 多日 4H 波段三台阶（目标持仓 >8h）：+1.0R 止损提到 -0.5R 收半风 → +1.5R 脱离成本区再推保本 → +2.0R 起盯 4h EMA20 移动止损穿越回踩周期。<br>' +
           '4. 封杀失血时段 + 跨夜规则：全池 4H 完好均可跨夜（仅周末/节假日休市前必清防跳空）；硬禁 05:00–08:00 死水暗盘与 17:00–22:00 美股盘前假突破，只在韩盘 08:30–14:00 与美股常规盘 22:30–03:30 出手。<br>' +
@@ -5042,7 +5049,7 @@
           "- 选股漏斗(v9.1.4)：每周扫全美股 7,300+ 只（含跨界无偏高增池），硬卡市值 $15亿~$4,500亿、日成交额 ≥$2,500万、上市满40天；解除存储/老龙头1.5年5x永久拉黑（仅拦截当下垂直吹泡，允许洗盘后抓二浪）；接入Yahoo实时财报(营收/EPS/毛利率/4季超预期) + 机构望远镜(30天盈利预期上调/下调投票比、距财报<=5天禁开新仓红灯、6-8个月期权实测价差>18%预警、空头比例)；周中防雷红线-12%。",
           "- 第 1 阶（右侧试错）：集中最多 2 仓 1x 正股（各 50%），跌破 -9% 或破 MA50×0.96 快刀止损；满 20 交易日涨幅 <+10% 汰弱留强。",
           "- 第 2 阶（主升点火与锁利）：浮盈 ≥+20% 屏蔽 20 日均线洗盘，在 Firstrade 切 7 个月 0.78×现价深度实值 Call（留 10%–15% 现金垫）；+40% 抽 15% 锁现推保本；+75% 向上移仓抽 20%（破 1,000/1,500/3,000 万单向降波锁）；收盘破 50 日均线缓冲区全清。",
-          "- 第 3 级（币安永续 v9.5.0）：与美股长线独立运行，精简 5 标的（ANT/SKHYNIX 绿灯主力 + NVDA/XAU + BTC 仅Maker），4H 多日波段可跨夜，硬封 05:00–08:00 与 17:00–22:00 假突破，破千前单笔名义 ≤$1,500 / 亏损 ≤18U，单日净亏 4.0% 熔断。",
+          "- 第 3 级（币安永续 v9.6.1）：与美股长线独立运行，精简 4 只黄金标的（ANT/NVDA/SKHYNIX 开放趋势空间 + BTC 区间Maker，90天全PF 3.8–4.1），1h/4h量权均线±0.35ATR + 主盘ATR止损尺，破千前单笔名义 ≤$1,500 / 亏损 ≤18U，单日净亏 4.0% 熔断。",
           "",
           "## 当前状态",
           "- 今晚动作：" + ((reg.tonight && reg.tonight.headline) || reg.gear_title || ""),
